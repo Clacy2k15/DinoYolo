@@ -54,10 +54,8 @@ def verify_bundle(directory, fold, *, hashes=True):
     return card
 
 
-def download(url, path, *, token=None, retries=3):
+def download(url, path, *, retries=3):
     headers = {"User-Agent": "DinoYolo-release-fetch/1"}
-    if token:
-        headers["Authorization"] = f"Bearer {token}"
     for attempt in range(retries):
         try:
             with closing(urlopen(Request(url, headers=headers), timeout=60)) as response:
@@ -83,7 +81,7 @@ def extract_bundle(zip_path, directory):
                 shutil.copyfileobj(source, out, length=1024 * 1024)
 
 
-def fetch(weights, folds, repo, tag, *, token=None):
+def fetch(weights, folds, repo, tag):
     if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo) or not re.fullmatch(r"[\w.-]+", tag):
         raise ValueError("Expected an owner/repo and a simple Release tag")
     if any(p in (".", "..") for p in PurePosixPath(repo).parts) or tag in (".", ".."):
@@ -92,7 +90,7 @@ def fetch(weights, folds, repo, tag, *, token=None):
     weights.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix=".download-", dir=weights) as work:
         hot = Path(work)
-        download(base + "/SHA256SUMS.json", hot / "SHA256SUMS.json", token=token)
+        download(base + "/SHA256SUMS.json", hot / "SHA256SUMS.json")
         checksums = read_json(hot / "SHA256SUMS.json")
 
         def checked(name):
@@ -100,7 +98,7 @@ def fetch(weights, folds, repo, tag, *, token=None):
             if not HASH_PATTERN.fullmatch(checksum):
                 raise ValueError(f"Invalid release SHA-256 for {name}")
             target = hot / name
-            download(f"{base}/{name}", target, token=token)
+            download(f"{base}/{name}", target)
             if sha256(target) != checksum:
                 raise ValueError(f"Release SHA-256 mismatch: {name}")
             return target
@@ -129,8 +127,6 @@ def fetch(weights, folds, repo, tag, *, token=None):
 
 
 def main():
-    import os
-
     parser = argparse.ArgumentParser(description=__doc__)
     select = parser.add_mutually_exclusive_group()
     select.add_argument("--folds", nargs="+", type=int, choices=range(1, 6))
@@ -141,7 +137,7 @@ def main():
     args = parser.parse_args()
     folds = range(1, 6) if args.all_folds else dict.fromkeys(args.folds or [4])
     try:
-        fetch(args.weights_dir, folds, args.repo, args.tag, token=os.environ.get("GITHUB_TOKEN"))
+        fetch(args.weights_dir, folds, args.repo, args.tag)
     except (OSError, ValueError, KeyError) as exc:
         parser.exit(1, f"Weight download failed: {exc}\n")
 
