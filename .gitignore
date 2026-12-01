@@ -1,0 +1,11 @@
+__pycache__/
+.pytest_cache/
+.venv*/
+weights/
+outputs/
+vendor/
+artifacts/
+datasets/
+*.pkl
+*.pt
+*.pth

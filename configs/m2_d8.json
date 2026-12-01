@@ -1,0 +1,23 @@
+{
+  "authorized_at_taipei": "2026-11-18T21:39:47+08:00",
+  "folds": [2, 3],
+  "yolo_seeds": [1, 2, 3],
+  "method": "M2",
+  "teacher_seed": 1,
+  "width": 8,
+  "lr": 0.0003,
+  "weight_decay": 0.0005,
+  "min_cycles": 2,
+  "max_cycles": 3,
+  "recovery_updates": 32,
+  "benchmark_updates_per_fold": 32,
+  "fit_cutoff_seconds": 21600,
+  "total_seconds": 28800,
+  "estimate_safety_factor": 1.25,
+  "expected_fp_caps": {"F2_Y1": 117, "F2_Y2": 129, "F2_Y3": 157, "F3_Y1": 113, "F3_Y2": 101, "F3_Y3": 152},
+  "account": "b1135112@mail.nuk.edu.tw",
+  "project": "handy-compass-506311-e7",
+  "vm": "dinoyolo-resume-tw",
+  "zone": "asia-east1-a",
+  "gpu": "NVIDIA L4"
+}
