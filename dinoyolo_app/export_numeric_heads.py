@@ -12,6 +12,7 @@ from .numeric_heads import NumericHead, SOURCE_NAMES
 
 
 def convert(head, prefix, arrays, *, scaler=None):
+    from sklearn import __version__
     from sklearn.compose import ColumnTransformer
     from sklearn.ensemble import HistGradientBoostingClassifier
     from sklearn.linear_model import LogisticRegression
@@ -32,7 +33,10 @@ def convert(head, prefix, arrays, *, scaler=None):
     else:
         scalers = []
 
-    spec = dict(prefix=prefix, transform=[])
+    # Newer StandardScaler versions cast their fitted statistics to the input
+    # dtype before applying the two in-place operations.
+    release = tuple(int(part) for part in __version__.split(".")[:2])
+    spec = dict(prefix=prefix, transform=[], scale_in_input_dtype=release >= (1, 9))
 
     def save(key, value):
         arrays[f"{prefix}_{key}"] = np.asarray(value)
@@ -101,8 +105,8 @@ def export(source: Path, output: Path, pins: dict) -> dict:
                 b = numeric.decision_function(probe)
                 if scaler is not None:
                     # The frozen routing call evaluates product slot 0 before P1.
-                    a = (a + offsets.get(0, 0.)).astype(np.float32)
-                    b = (b + offsets.get(0, 0.)).astype(np.float32)
+                    a = (a.astype(np.float64) + offsets.get(0, 0.)).astype(np.float32)
+                    b = (b.astype(np.float64) + offsets.get(0, 0.)).astype(np.float32)
                 limit = max(limit, float(np.max(np.abs(a - b))),
                             float(np.max(np.abs(head.predict_proba(reference) - numeric.predict_proba(probe)))))
                 if not np.array_equal(head.predict(reference), numeric.predict(probe)):

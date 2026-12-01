@@ -59,7 +59,7 @@ class Gate:
         top = np.partition(heat.ravel(), -2008)[-2008:].mean(dtype=np.float32)
         head = self.head(*vectors(tokens)).item()
         raw = self.fusion.decision_function(np.asarray([[top, head]], dtype=np.float32))[0]
-        return float(np.float32(raw + self.offsets.get(0, 0.))), heat
+        return float(np.float32(float(raw) + self.offsets.get(0, 0.))), heat
 
 
 class Verifier:

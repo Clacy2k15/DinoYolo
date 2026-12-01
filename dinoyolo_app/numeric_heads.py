@@ -32,8 +32,13 @@ class NumericHead:
             chunks = []
             for i, columns in enumerate(self.spec["transform"]):
                 chunk = x[:, columns].copy()
-                chunk -= self.array(f"mean{i}")
-                chunk /= self.array(f"scale{i}")
+                mean = self.array(f"mean{i}")
+                scale = self.array(f"scale{i}")
+                if self.spec.get("scale_in_input_dtype", False):
+                    mean = mean.astype(chunk.dtype, copy=False)
+                    scale = scale.astype(chunk.dtype, copy=False)
+                chunk -= mean
+                chunk /= scale
                 chunks.append(chunk)
             x = np.concatenate(chunks, axis=1)
         if self.spec["kind"] == "linear":
