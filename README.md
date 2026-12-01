@@ -13,6 +13,8 @@ cd DinoYolo
 
 安裝腳本依 NVIDIA GPU 的偵測結果選擇 PyTorch。可用 `-Device cpu` 安裝 CPU 版，或用 `-Device cuda` 要求 CUDA 可用。權重工具逐檔核對 GitHub Release 提供的 SHA-256。使用 `--all-folds` 下載全部五折。安裝及下載完成後可離線執行。
 
+推論會在支援 BF16 的 CUDA GPU 上使用 BF16。在其他 CUDA GPU 上採用 FP16，Arm A/B 解碼器使用 FP32 避免注意力累加溢位。CPU 使用 FP32。
+
 ## 檢測
 
 ```powershell

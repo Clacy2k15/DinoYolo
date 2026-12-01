@@ -50,7 +50,13 @@ class Gate:
         return stage1.encode(self.encoder, pixels, self.cfg, self.dtype)
 
     def heat(self, model, features):
-        with torch.autocast(self.device.type, dtype=self.dtype, enabled=self.device.type == "cuda"):
+        # The decoder's linear attention accumulates over all tokens. These
+        # reductions can overflow FP16 even when the encoded tokens are finite.
+        use_half = self.dtype == torch.float16
+        if use_half:
+            features = features.float()
+        with torch.autocast(self.device.type, dtype=self.dtype,
+                            enabled=self.device.type == "cuda" and not use_half):
             en, de = model(features)
         return stage1.anomaly_maps(en, de, self.cfg)[0].cpu().numpy()
 

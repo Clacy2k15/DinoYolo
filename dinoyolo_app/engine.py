@@ -128,6 +128,8 @@ class DinoyoloEngine:
             end = rt.clock()
             timings.s1_encoder_ms = (end - t) * 1000
             result.gate_score, heat = rt.gate(tokens)
+            if not math.isfinite(result.gate_score):
+                raise RuntimeError("Stage 1 produced a non-finite gate score")
             split = rt.clock()
             timings.s1_gate_ms = (split - end) * 1000
             timings.stage1_ms = timings.s1_encoder_ms + timings.s1_gate_ms

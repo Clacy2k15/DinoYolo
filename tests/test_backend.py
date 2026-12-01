@@ -148,3 +148,26 @@ def test_real_bundles():
                     assert result.timings.stage2_total_ms > 0
             finally:
                 engine.close()
+
+
+def test_cuda_fp16_fallback(monkeypatch):
+    from dinoyolo_app import engine as engine_module
+
+    weights = Path(os.environ.get("DINOYOLO_TEST_WEIGHTS", "weights/deploy"))
+    source = os.environ.get("DINOYOLO_TEST_IMAGE")
+    hardware = get_device_info()
+    if not source or not hardware["cuda_available"] or 4 not in {b["fold"] for b in list_available_folds(weights)}:
+        pytest.skip("F4, CUDA and a Development image are required")
+    monkeypatch.setattr(engine_module, "get_device_info", lambda: dict(hardware, bf16_supported=False))
+    fallback = DinoyoloEngine(weights, 4, warmup=False)
+    try:
+        import torch
+
+        assert fallback._runtime.dtype == torch.float16
+        cfg = InferenceConfig(stage1_threshold_override=-1e10)
+        result, heat = fallback.infer_image(source, cfg)
+        assert result.verdict == "NG" and result.device == "cuda"
+        assert np.isfinite(result.gate_score) and np.isfinite(heat).all()
+        assert result.timings.stage2_total_ms > 0.
+    finally:
+        fallback.close()
