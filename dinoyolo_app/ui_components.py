@@ -99,27 +99,81 @@ def _sparkline_svg(values: list[float], stroke: str = "#1B59F8", uid: str = "sp"
 
 
 def inject_custom_css() -> None:
-    """Apply crisp light analytics styling: #F9F9FB canvas, #FFFFFF rounded cards, #1B59F8 accents."""
+    """Apply crisp light analytics styling that stays readable even if Streamlit/OS starts in dark mode."""
     st.markdown(
         """
         <style>
-        /* Page & Sidebar Canvas */
-        .stApp {
-            background-color: #F9F9FB;
-            color: #111827;
+        /* Force Light Color Scheme & Page/Sidebar Canvas */
+        :root {
+            color-scheme: light !important;
+        }
+        .stApp,
+        [data-testid="stAppViewContainer"],
+        [data-testid="stMain"] {
+            background-color: #F9F9FB !important;
+            color: #111827 !important;
+        }
+        header[data-testid="stHeader"] {
+            background-color: #F9F9FB !important;
+            color: #374151 !important;
+            border-bottom: 1px solid #EFF0F6;
+        }
+        header[data-testid="stHeader"] button,
+        header[data-testid="stHeader"] svg,
+        [data-testid="stToolbar"] {
+            color: #374151 !important;
+            fill: #374151 !important;
         }
         .block-container {
             padding-top: 1.5rem;
             padding-bottom: 2.8rem;
             max-width: 1360px;
         }
+        section[data-testid="stSidebar"],
+        section[data-testid="stSidebar"] > div {
+            background-color: #FFFFFF !important;
+            color: #111827 !important;
+        }
         section[data-testid="stSidebar"] {
-            background-color: #FFFFFF;
             border-right: 1px solid #EFF0F6;
             box-shadow: 2px 0 16px rgba(17, 24, 39, 0.025);
         }
         section[data-testid="stSidebar"] .block-container {
             padding-top: 1.2rem;
+        }
+
+        /* Explicit High-Contrast Foreground Text (prevents white-on-white when OS/browser is dark) */
+        .stApp h1, .stApp h2, .stApp h3, .stApp h4,
+        section[data-testid="stSidebar"] h1,
+        section[data-testid="stSidebar"] h2,
+        section[data-testid="stSidebar"] h3,
+        section[data-testid="stSidebar"] h4,
+        [data-testid="stMarkdownContainer"] p,
+        [data-testid="stMarkdownContainer"] li,
+        [data-testid="stWidgetLabel"],
+        [data-testid="stWidgetLabel"] p,
+        [data-testid="stWidgetLabel"] label,
+        [data-testid="stCheckbox"] label,
+        [data-testid="stCheckbox"] p,
+        [data-testid="stToggle"] label,
+        [data-testid="stToggle"] p,
+        [data-testid="stRadio"] label,
+        [data-testid="stCaptionContainer"],
+        [data-testid="stCaptionContainer"] p {
+            color: #111827 !important;
+        }
+        [data-testid="stWidgetLabel"] p,
+        [data-testid="stWidgetLabel"] label {
+            color: #374151 !important;
+            font-weight: 600 !important;
+        }
+        [data-testid="stCaptionContainer"],
+        [data-testid="stCaptionContainer"] p {
+            color: #6B7280 !important;
+        }
+        [data-testid="stTooltipIcon"] svg {
+            color: #6B7280 !important;
+            fill: #6B7280 !important;
         }
 
         /* Sidebar Brand Mark */
@@ -135,12 +189,12 @@ def inject_custom_css() -> None:
             font-size: 1.22rem;
             font-weight: 800;
             letter-spacing: 0.14em;
-            color: #E31937;
+            color: #E31937 !important;
         }
         .dy-brand-tag {
             font-size: 0.72rem;
             font-weight: 600;
-            color: #1B59F8;
+            color: #1B59F8 !important;
             background: #EEF4FF;
             padding: 0.18rem 0.55rem;
             border-radius: 999px;
@@ -160,35 +214,40 @@ def inject_custom_css() -> None:
         .dy-page-title {
             font-size: 1.75rem;
             font-weight: 700;
-            color: #111827;
+            color: #111827 !important;
             letter-spacing: -0.02em;
             margin: 0;
         }
         .dy-page-sub {
             font-size: 0.86rem;
-            color: #6B7280;
+            color: #6B7280 !important;
             margin-top: 0.25rem;
         }
 
-        /* Native Tabs Styling -> Soft Pill / Underline Royal Blue */
+        /* Native Tabs Styling -> Soft Pill Royal Blue */
         .stTabs [data-baseweb="tab-list"] {
             gap: 0.45rem;
-            background: #FFFFFF;
+            background: #FFFFFF !important;
             padding: 0.35rem;
             border-radius: 14px;
             border: 1px solid #EFF0F6;
             box-shadow: 0 2px 10px rgba(17, 24, 39, 0.03);
             margin-bottom: 0.9rem;
         }
-        .stTabs [data-baseweb="tab"] {
+        .stTabs [data-baseweb="tab"],
+        .stTabs [data-baseweb="tab"] p {
             border-radius: 10px;
-            padding: 0.45rem 1rem;
-            color: #4B5563;
-            font-weight: 600;
+            color: #4B5563 !important;
+            font-weight: 600 !important;
             font-size: 0.9rem;
             border: none !important;
+            background: transparent !important;
         }
-        .stTabs [aria-selected="true"] {
+        .stTabs [data-baseweb="tab"] {
+            padding: 0.45rem 1rem;
+        }
+        .stTabs [aria-selected="true"],
+        .stTabs [aria-selected="true"] p {
             background-color: #EEF4FF !important;
             color: #1B59F8 !important;
         }
@@ -196,29 +255,176 @@ def inject_custom_css() -> None:
             display: none;
         }
 
-        /* Rounded Buttons & Inputs */
+        /* Rounded Buttons */
         div[data-testid="stButton"] > button,
         div[data-testid="stDownloadButton"] > button {
             border-radius: 12px;
             font-weight: 600;
-            border: 1px solid #E5E7EB;
+            background-color: #FFFFFF !important;
+            color: #111827 !important;
+            border: 1px solid #D1D5DB !important;
             transition: all 0.16s ease;
         }
+        div[data-testid="stButton"] > button p,
+        div[data-testid="stDownloadButton"] > button p {
+            color: #111827 !important;
+        }
+        div[data-testid="stButton"] > button:hover:not(:disabled),
+        div[data-testid="stDownloadButton"] > button:hover:not(:disabled) {
+            background-color: #EEF4FF !important;
+            border-color: #1B59F8 !important;
+            color: #1B59F8 !important;
+        }
+        div[data-testid="stButton"] > button:hover:not(:disabled) p,
+        div[data-testid="stDownloadButton"] > button:hover:not(:disabled) p {
+            color: #1B59F8 !important;
+        }
         div[data-testid="stButton"] > button[kind="primary"] {
-            background-color: #1B59F8;
-            border-color: #1B59F8;
-            color: #FFFFFF;
+            background-color: #1B59F8 !important;
+            border-color: #1B59F8 !important;
+            color: #FFFFFF !important;
             box-shadow: 0 4px 12px rgba(27, 89, 248, 0.22);
         }
-        div[data-testid="stButton"] > button[kind="primary"]:hover {
-            background-color: #1648CC;
-            border-color: #1648CC;
+        div[data-testid="stButton"] > button[kind="primary"] p {
+            color: #FFFFFF !important;
         }
+        div[data-testid="stButton"] > button[kind="primary"]:hover:not(:disabled) {
+            background-color: #1648CC !important;
+            border-color: #1648CC !important;
+            color: #FFFFFF !important;
+        }
+        div[data-testid="stButton"] > button[kind="primary"]:hover:not(:disabled) p {
+            color: #FFFFFF !important;
+        }
+        div[data-testid="stButton"] > button:disabled,
+        div[data-testid="stDownloadButton"] > button:disabled {
+            opacity: 0.55 !important;
+        }
+
+        /* Text Inputs, Number Inputs, Selectboxes & Popover Menus */
         div[data-baseweb="select"] > div,
-        div[data-baseweb="input"] > div {
+        div[data-baseweb="input"] > div,
+        div[data-baseweb="base-input"],
+        div[data-baseweb="textarea"] > div {
             border-radius: 12px !important;
-            border-color: #E5E7EB !important;
+            border: 1px solid #D1D5DB !important;
             background-color: #FFFFFF !important;
+            color: #111827 !important;
+        }
+        div[data-baseweb="select"] span,
+        div[data-baseweb="select"] div,
+        div[data-baseweb="input"] input,
+        div[data-baseweb="base-input"] input,
+        div[data-baseweb="textarea"] textarea {
+            color: #111827 !important;
+            -webkit-text-fill-color: #111827 !important;
+            background-color: transparent !important;
+        }
+        div[data-baseweb="input"] input::placeholder,
+        div[data-baseweb="base-input"] input::placeholder {
+            color: #9CA3AF !important;
+            -webkit-text-fill-color: #9CA3AF !important;
+        }
+        div[data-baseweb="select"] svg {
+            color: #4B5563 !important;
+            fill: #4B5563 !important;
+        }
+        div[data-baseweb="popover"],
+        div[data-baseweb="popover"] > div,
+        ul[role="listbox"] {
+            background-color: #FFFFFF !important;
+            color: #111827 !important;
+            border: 1px solid #E5E7EB !important;
+            border-radius: 12px !important;
+            box-shadow: 0 10px 28px rgba(17, 24, 39, 0.1) !important;
+        }
+        li[role="option"] {
+            background-color: #FFFFFF !important;
+            color: #111827 !important;
+        }
+        li[role="option"]:hover,
+        li[role="option"][aria-selected="true"] {
+            background-color: #EEF4FF !important;
+            color: #1B59F8 !important;
+        }
+
+        /* Expanders, Alerts, File Uploader & Dialogs */
+        div[data-testid="stExpander"] details,
+        div[data-testid="stExpander"] summary {
+            background-color: #FFFFFF !important;
+            color: #111827 !important;
+        }
+        div[data-testid="stExpander"] summary p,
+        div[data-testid="stExpander"] summary svg {
+            color: #111827 !important;
+            fill: #374151 !important;
+            font-weight: 600 !important;
+        }
+        div[data-testid="stAlert"] {
+            border-radius: 14px !important;
+        }
+        div[data-testid="stAlertContainer"] {
+            border-radius: 14px !important;
+            background-color: #F8FAFC !important;
+            border: 1px solid #E5E7EB !important;
+        }
+        div[data-testid="stAlertContainer"]:has([data-testid="stAlertContentSuccess"]) {
+            background-color: #E9FBF2 !important;
+            border-color: #BBF7D0 !important;
+        }
+        div[data-testid="stAlertContainer"]:has([data-testid="stAlertContentInfo"]) {
+            background-color: #EEF4FF !important;
+            border-color: #BFDBFE !important;
+        }
+        div[data-testid="stAlertContainer"]:has([data-testid="stAlertContentWarning"]) {
+            background-color: #FFFBEB !important;
+            border-color: #FDE68A !important;
+        }
+        div[data-testid="stAlertContainer"]:has([data-testid="stAlertContentError"]) {
+            background-color: #FEF2F2 !important;
+            border-color: #FECACA !important;
+        }
+        div[data-testid="stAlert"] p,
+        div[data-testid="stAlert"] div {
+            color: #111827 !important;
+        }
+        [data-testid="stToggle"] [data-baseweb="checkbox"] > div,
+        [data-testid="stCheckbox"] [data-baseweb="checkbox"] > span {
+            border-color: #9CA3AF !important;
+        }
+        [data-testid="stFileUploaderDropzone"] {
+            background-color: #FFFFFF !important;
+            border: 1.5px dashed #CBD5E1 !important;
+            border-radius: 16px !important;
+            color: #111827 !important;
+        }
+        [data-testid="stFileUploaderDropzone"] span,
+        [data-testid="stFileUploaderDropzone"] small {
+            color: #374151 !important;
+        }
+        div[role="dialog"] {
+            background-color: #FFFFFF !important;
+            color: #111827 !important;
+            border-radius: 18px !important;
+            border: 1px solid #EFF0F6 !important;
+        }
+        div[role="dialog"] h1,
+        div[role="dialog"] h2,
+        div[role="dialog"] h3,
+        div[role="dialog"] p,
+        div[role="dialog"] li {
+            color: #111827 !important;
+        }
+        [data-testid="stSlider"] [data-testid="stTickBarMin"],
+        [data-testid="stSlider"] [data-testid="stTickBarMax"],
+        [data-testid="stSlider"] div[data-testid="stThumbValue"] {
+            color: #374151 !important;
+        }
+        [data-testid="stCodeBlock"] pre {
+            background-color: #F3F4F6 !important;
+            color: #111827 !important;
+            border-radius: 12px !important;
+            border: 1px solid #E5E7EB !important;
         }
 
         /* Elevated White KPI Cards */
