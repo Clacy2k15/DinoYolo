@@ -5,8 +5,19 @@ D24 的雙階段瑕疵檢測系統，提供 Windows 上的 Streamlit 圖形介�
 ## Windows 快速上手
 
 1. [下載專案 ZIP](https://github.com/Clacy2k15/DinoYolo/archive/refs/heads/main.zip) 並解壓縮，或使用 `git clone https://github.com/Clacy2k15/DinoYolo.git`。
-2. 確認電腦有 `uv`，或有 `py` 啟動器的 Python 3.12。
+2. 依下方「確認啟動環境」檢查 `uv` 或 Python 3.12，任一項可用即可。
 3. 雙擊 `run_gui.bat`。第一次會自動安裝套件並下載預設 F4 與共用編碼器，完成後開啟檢測介面。瀏覽器若未自動開啟，可用啟動視窗顯示的 Local URL。
+
+### 確認啟動環境
+
+從 Windows 開始選單搜尋並開啟 **PowerShell**。先輸入 `uv --version`。如果顯示版本（例如 `uv 0.10.7`），就可以雙擊 `run_gui.bat`。如果電腦缺少 Python 3.12，`uv` 預設會自動下載。
+
+如果 PowerShell 找不到 `uv`，再輸入 `py -3.12 --version`。如果顯示 `Python 3.12.x`（例如 `Python 3.12.10`），就可以雙擊 `run_gui.bat`。如果找不到 `py`，或顯示 `No suitable Python runtime found`，請先安裝下列任一項。
+
+- **安裝 uv**。在 PowerShell 執行 `winget install --id=astral-sh.uv -e`。如果找不到 `winget`，可使用官方頁面的 Windows 安裝方式。 [uv 安裝說明](https://docs.astral.sh/uv/getting-started/installation/)
+- **安裝 Python 3.12**。安裝官方 Python Install Manager 後，在新的 PowerShell 執行 `py install 3.12`。如果電腦原有的舊版 `py` 啟動器接管了指令，可改用 `pymanager install 3.12`。 [Python Windows 安裝說明](https://docs.python.org/3/using/windows.html#python-install-manager)
+
+安裝後重新開啟 PowerShell，再執行對應的版本檢查。
 
 ### 使用圖形介面
 
