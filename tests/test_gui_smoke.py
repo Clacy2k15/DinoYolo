@@ -151,6 +151,45 @@ class TestFrontendContractAndMockPipeline(unittest.TestCase):
 
 
 class TestStreamlitAppSmoke(unittest.TestCase):
+    def test_downloaded_fold_becomes_selectable(self) -> None:
+        import tempfile
+        from unittest.mock import patch
+
+        from streamlit.testing.v1 import AppTest
+
+        from dinoyolo_app.fetch_weights import ENCODER, REPO, TAG
+
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {"DINOYOLO_UI_MOCK": "0"}):
+            weights = Path(tmp)
+            deploy = weights / "bundles"
+            (weights / ENCODER).write_bytes(b"test encoder")
+            installed = {4}
+
+            def list_folds(directory):
+                return [{"fold": fold} for fold in sorted(installed)] if directory == deploy else []
+
+            def install_folds(_weights, folds, _repo, _tag, *, deploy):
+                installed.update(folds)
+
+            with (
+                patch("dinoyolo_app.engine.list_available_folds", side_effect=list_folds),
+                patch("dinoyolo_app.fetch_weights.fetch", side_effect=install_folds) as fetch,
+            ):
+                app = AppTest.from_file(str(REPO_ROOT / "dinoyolo_app" / "gui.py"), default_timeout=20)
+                app.run().sidebar.text_input[0].set_value(str(deploy)).run()
+                downloads = app.multiselect(key="dy_download_folds")
+                self.assertEqual(downloads.options, ["F1", "F2", "F3", "F5"])
+
+                downloads.select(2).run()
+                app.button(key="btn_download_folds").click().run()
+                self.assertFalse(app.exception)
+                fetch.assert_called_once_with(weights, [2], REPO, TAG, deploy=deploy)
+                self.assertEqual(app.multiselect(key="dy_download_folds").options, ["F1", "F3", "F5"])
+                fold = next(widget for widget in app.selectbox if widget.label.startswith("模型折別"))
+                fold.select(2).run()
+                self.assertEqual(fold.value, 2)
+                self.assertFalse(app.exception)
+
     def test_streamlit_apptest_single_and_folder_mock_flow(self) -> None:
         try:
             from streamlit.testing.v1 import AppTest

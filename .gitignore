@@ -9,3 +9,4 @@ datasets/
 *.pkl
 *.pt
 *.pth
+.dinoyolo-setup.lock

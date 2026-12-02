@@ -1,5 +1,8 @@
 [CmdletBinding()]
-param([ValidateSet('auto', 'cuda', 'cpu')][string]$Device = 'auto')
+param(
+    [ValidateSet('auto', 'cuda', 'cpu')][string]$Device = 'auto',
+    [switch]$PrepareGui
+)
 
 $ErrorActionPreference = 'Stop'
 Set-Location -LiteralPath $PSScriptRoot
@@ -14,11 +17,37 @@ function Invoke-Checked {
     }
 }
 
+if ($PrepareGui) {
+    $lockPath = Join-Path $PSScriptRoot '.dinoyolo-setup.lock'
+    try {
+        $lock = [IO.File]::Open($lockPath, 'OpenOrCreate', 'ReadWrite', 'None')
+    } catch [IO.IOException] {
+        throw "Could not lock DinoYolo setup at $lockPath. Wait for any other setup window and retry."
+    }
+    try {
+        $ready = $false
+        if (Test-Path -LiteralPath $python) {
+            & $python -m dinoyolo_app.bootstrap --check-environment
+            $ready = $LASTEXITCODE -eq 0
+        }
+        if (-not $ready) {
+            Write-Host '[Dinoyolo] Preparing the Python environment...'
+            & $PSCommandPath -Device $Device
+        }
+        Invoke-Checked $python @('-m', 'dinoyolo_app.bootstrap')
+    } finally {
+        $lock.Dispose()
+    }
+    return
+}
+
 if (-not (Test-Path -LiteralPath $python)) {
     if ($hasUv) {
         Invoke-Checked uv @('venv', '--python', '3.12', '.venv-infer')
-    } else {
+    } elseif (Get-Command py -ErrorAction SilentlyContinue) {
         Invoke-Checked py @('-3.12', '-m', 'venv', '.venv-infer')
+    } else {
+        throw 'Install uv or Python 3.12 with the py launcher, then double-click run_gui.bat again.'
     }
 }
 Invoke-Checked $python @('-c', 'import sys; assert sys.version_info[:2] == (3, 12), sys.version')

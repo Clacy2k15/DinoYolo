@@ -24,6 +24,8 @@ from typing import Any, Callable, Optional
 import numpy as np
 from PIL import Image
 
+from dinoyolo_app.fetch_weights import ENCODER
+
 from dinoyolo_app.logger import timing_stats, write_logs
 from dinoyolo_app.pipeline import discover_images
 from dinoyolo_app.schemas import (
@@ -139,7 +141,7 @@ def get_backend_status(weights_dir: str | Path = "weights/deploy") -> dict[str, 
     if pipeline_mod is None or not hasattr(pipeline_mod, "run_batch"):
         missing_modules.append("dinoyolo_app.pipeline")
 
-    weights_path = Path(weights_dir)
+    weights_path = Path(weights_dir).expanduser().resolve()
     folds: list[dict[str, Any]] = []
     if engine_mod is not None and hasattr(engine_mod, "list_available_folds"):
         try:
@@ -154,7 +156,7 @@ def get_backend_status(weights_dir: str | Path = "weights/deploy") -> dict[str, 
         "backend_ready": len(missing_modules) == 0,
         "missing_modules": missing_modules,
         "available_folds": folds,
-        "weights_ready": len(folds) > 0,
+        "weights_ready": bool(folds and (weights_path.parent / ENCODER).is_file()),
         "device_info": device_info,
         "engine_mod": engine_mod,
         "pipeline_mod": pipeline_mod,

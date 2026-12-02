@@ -17,6 +17,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
+from dinoyolo_app import fetch_weights
 from dinoyolo_app.pipeline import discover_images
 from dinoyolo_app.schemas import BatchRunSummary, InferenceConfig, InferenceResult
 from dinoyolo_app.ui_components import (
@@ -28,7 +29,6 @@ from dinoyolo_app.ui_components import (
 )
 from dinoyolo_app.ui_mock import (
     ALL_FOLDS,
-    GITHUB_REPO_URL,
     OVERLAY_MODES,
     POLICIES,
     ROUTES,
@@ -233,6 +233,28 @@ def _find_local_mvtec_samples() -> list[str]:
     return samples
 
 
+def _render_fold_download(weights_dir: str, installed_folds: list[dict[str, Any]]) -> None:
+    missing_folds = sorted(set(ALL_FOLDS) - {int(bundle["fold"]) for bundle in installed_folds})
+    if not missing_folds:
+        return
+
+    with st.expander("下載折別"):
+        selected = st.multiselect(
+            "選擇要下載的折別", missing_folds,
+            format_func=lambda fold: f"F{fold}", key="dy_download_folds",
+        )
+        if st.button("下載選取的折別", key="btn_download_folds", disabled=not selected):
+            deploy = Path(weights_dir).expanduser().resolve()
+            try:
+                with st.spinner("正在從 GitHub 下載並驗證權重。每折約 820 MiB，請保持視窗開啟。"):
+                    fetch_weights.fetch(deploy.parent, selected, fetch_weights.REPO, fetch_weights.TAG, deploy=deploy)
+            except Exception as exc:
+                st.error(f"權重下載失敗：{exc}")
+            else:
+                st.session_state["dy_downloaded_notice"] = "、".join(f"F{fold}" for fold in selected)
+                st.rerun()
+
+
 def main() -> None:
     st.set_page_config(
         page_title="Dinoyolo 工業瑕疵檢測介面",
@@ -252,6 +274,8 @@ def main() -> None:
 
     if st.session_state.pop("dy_vram_released_notice", False):
         st.toast("已釋放模型與 GPU 記憶體，背景服務維持待命（您可直接關閉分頁或繼續檢測）。")
+    if downloaded := st.session_state.pop("dy_downloaded_notice", ""):
+        st.toast(f"{downloaded} 已下載並驗證，可以在模型折別中選用。")
 
     st.markdown(
         """
@@ -283,14 +307,17 @@ def main() -> None:
             unsafe_allow_html=True,
         )
         st.subheader("模型與輸出設定")
+        default_weights = str(REPO_ROOT / "weights" / "deploy")
         weights_dir = st.text_input(
             "權重部署目錄",
-            value=str(REPO_ROOT / "weights" / "deploy"),
+            value=default_weights,
             help="包含 F1–F5 純數值凍結權重包（bundle_manifest.json）之目錄，由 GitHub Releases 下載。",
         )
-        weights_dir_clean = _clean_user_path(weights_dir)
+        weights_dir_clean = _clean_user_path(weights_dir) or default_weights
         status = get_backend_status(weights_dir_clean)
         real_ready = bool(status["backend_ready"] and status["weights_ready"])
+        if status["backend_ready"]:
+            _render_fold_download(weights_dir_clean, status["available_folds"] if real_ready else [])
 
         use_mock = st.toggle(
             "前端展示模擬模式 (Mock)",
@@ -424,7 +451,7 @@ def main() -> None:
             """
             <div class="dy-mock-banner">
                 <b>目前為前端展示模擬模式 (Mock Mode)</b>：用於介面操作、標註格式、推論時間拆解與 Log 匯出展示。
-                待後端程式與 GitHub Releases 純數值權重包就緒後，請於左側關閉「前端展示模擬模式」即可執行真實模型推論。
+                權重準備完成後，可於左側關閉「前端展示模擬模式」執行真實模型推論。
             </div>
             """,
             unsafe_allow_html=True,
@@ -433,10 +460,7 @@ def main() -> None:
         missing_txt = "、".join(status["missing_modules"]) if status["missing_modules"] else "無"
         st.error(
             f"尚未偵測到完整的後端模組或凍結權重（缺少模組：{missing_txt}；可用折別數：{len(status['available_folds'])}）。\n\n"
-            f"請先從 GitHub 取得程式碼與權重（不透過 Google Drive）：\n"
-            f"1. 專案庫：`{GITHUB_REPO_URL}`\n"
-            f"2. 執行 `.\\setup_windows.ps1` 建立 `.venv-infer`\n"
-            f"3. 執行 `.\\.venv-infer\\Scripts\\python.exe -m dinoyolo_app.fetch_weights --folds 4`（或 `--all-folds`）從 GitHub Releases 下載 F1–F5 純數值權重包\n\n"
+            "在 Windows 可雙擊 `run_gui.bat` 自動準備環境和預設權重；也可在側欄用「下載折別」準備模型。\n\n"
             f"若需先檢視介面，可於左側邊欄開啟「前端展示模擬模式 (Mock)」。"
         )
 

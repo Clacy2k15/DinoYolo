@@ -81,7 +81,7 @@ def extract_bundle(zip_path, directory):
                 shutil.copyfileobj(source, out, length=1024 * 1024)
 
 
-def fetch(weights, folds, repo, tag):
+def fetch(weights, folds, repo, tag, *, deploy=None):
     if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo) or not re.fullmatch(r"[\w.-]+", tag):
         raise ValueError("Expected an owner/repo and a simple Release tag")
     if any(p in (".", "..") for p in PurePosixPath(repo).parts) or tag in (".", ".."):
@@ -98,6 +98,7 @@ def fetch(weights, folds, repo, tag):
             if not HASH_PATTERN.fullmatch(checksum):
                 raise ValueError(f"Invalid release SHA-256 for {name}")
             target = hot / name
+            print(f"[Dinoyolo] Downloading {name}...", flush=True)
             download(f"{base}/{name}", target)
             if sha256(target) != checksum:
                 raise ValueError(f"Release SHA-256 mismatch: {name}")
@@ -106,7 +107,7 @@ def fetch(weights, folds, repo, tag):
         encoder = weights / ENCODER
         if not encoder.is_file() or sha256(encoder) != checksums[ENCODER]:
             checked(ENCODER).replace(encoder)
-        deploy = weights / "deploy"
+        deploy = weights / "deploy" if deploy is None else deploy
         deploy.mkdir(exist_ok=True)
         for fold in folds:
             target = deploy / f"F{fold}"

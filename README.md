@@ -5,14 +5,8 @@ D24 的雙階段瑕疵檢測系統，提供 Windows 上的 Streamlit 圖形介�
 ## Windows 快速上手
 
 1. [下載專案 ZIP](https://github.com/Clacy2k15/DinoYolo/archive/refs/heads/main.zip) 並解壓縮，或使用 `git clone https://github.com/Clacy2k15/DinoYolo.git`。
-2. 在含有 `run_gui.bat` 的資料夾開啟 PowerShell。請先備妥 `uv`，或有 `py` 啟動器的 Python 3.12。首次執行以下兩行會下載套件、共用編碼器與 F4 權重。
-
-   ```powershell
-   powershell -NoProfile -ExecutionPolicy Bypass -File .\setup_windows.ps1
-   .\.venv-infer\Scripts\python.exe -m dinoyolo_app.fetch_weights --folds 4
-   ```
-
-3. 雙擊 `run_gui.bat`。瀏覽器若未自動開啟，可用啟動視窗顯示的 Local URL。
+2. 確認電腦有 `uv`，或有 `py` 啟動器的 Python 3.12。
+3. 雙擊 `run_gui.bat`。第一次會自動安裝套件並下載預設 F4 與共用編碼器，完成後開啟檢測介面。瀏覽器若未自動開啟，可用啟動視窗顯示的 Local URL。
 
 ### 使用圖形介面
 
@@ -23,7 +17,7 @@ D24 的雙階段瑕疵檢測系統，提供 Windows 上的 Streamlit 圖形介�
 
 ### 權重與硬體
 
-權重從 GitHub Release 下載並逐檔核對 SHA-256。首次下載 F4 與共用編碼器約需 1.2 GB。需要其他折別時，把 `--folds 4` 改為所需折別，或使用 `--all-folds`。安裝及下載完成後可離線執行。 [權重 Release](https://github.com/Clacy2k15/DinoYolo/releases/tag/weights-d24-v1)
+權重從 GitHub Release 下載並逐檔核對 SHA-256。首次下載 F4 與共用編碼器約需 1.2 GB。需要其他折別時，在側欄展開「下載折別」，勾選並按「下載選取的折別」。下載完成後可在「模型折別」選用。已安裝的環境和可用折別可離線重用。 [權重 Release](https://github.com/Clacy2k15/DinoYolo/releases/tag/weights-d24-v1)
 
 安裝腳本依 NVIDIA GPU 的偵測結果選擇 PyTorch。可傳入 `-Device cpu` 安裝 CPU 版，或用 `-Device cuda` 要求 CUDA 可用。介面預設自動選擇運算裝置，也可於側欄手動選擇。
 
