@@ -1,3 +1,4 @@
+# 安裝 D24 指定版本的 Dinomaly2，供首次建置推論環境使用。
 """Install the exact GitHub revision of Dinomaly2 used by D24."""
 
 import hashlib
@@ -14,6 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 VENDOR = ROOT / "vendor" / "Dinomaly2"
 
 
+# 從固定提交取得上游程式，先在暫存目錄解包，再放入專案的 vendor 目錄。
 def main():
     if all((VENDOR / file).is_file() for file in
            ("dinov3/hub/backbones.py", "models/vision_transformer.py", "optimizers/__init__.py")):

@@ -1,3 +1,4 @@
+# D21 的兩階段前景驗證器與依影像分組的折外校準。
 """Two-stage foreground verification with image-group OOF calibration."""
 
 from dataclasses import dataclass
@@ -11,6 +12,7 @@ FEATURES = ('b_mean', 'b_q90', 'b_max', 'b_contrast', 'a_mean', 'a_q90', 'a_cont
             'mask_prob_mean', 'log_area', 'log_s_wbf', 'vote_ratio', 'logit_dino_real')
 
 
+# 整理候選的偵測、重疊與外觀資訊，作為驗證器輸入。
 def features(mask, probability, a, b, score, votes, members, logit):
     assert mask.any() and mask.shape == probability.shape == a.shape == b.shape
     area = int(mask.sum())
@@ -75,6 +77,7 @@ def classifier(c, seed, balanced):
                          max_iter=1500, random_state=seed))
 
 
+# 依影像分組建立折外分數，避免同張影像的候選跨入訓練和驗證。
 def fit_grouped(x, labels, groups, settings, *, balanced):
     from sklearn.metrics import average_precision_score, log_loss
     from sklearn.model_selection import StratifiedGroupKFold
@@ -113,6 +116,7 @@ def fit_grouped(x, labels, groups, settings, *, balanced):
     return Fit(model, models[best], assignment, summary, None if balanced else (x, labels, seed))
 
 
+# 擬合視覺分支所需的分類參數，供候選融合使用。
 def fit_visual(models, rows, settings, stopped, progress):
     summaries, models_by_product = {}, {}
     rng = np.random.default_rng(settings['verifier_seed'])

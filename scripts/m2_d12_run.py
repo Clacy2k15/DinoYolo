@@ -1,3 +1,4 @@
+# D12 固定分類路線比較與可從斷點接續的 Colab 執行流程。
 """D12 fixed image-classifier comparison and resumable Colab training."""
 
 import argparse
@@ -94,6 +95,7 @@ def prepare_data(development, source, output, base, plan):
     copy_checked(source / 'inputs' / base['weight'], ROOT / base['weight'], base['weight_sha256'])
 
 
+# 鎖定本輪讀取的切分及上游檔案，防止續跑時改用其他版本。
 def lock_sources(output, torch, plan, base, folds, code_sha):
     from importlib.metadata import version
 
@@ -118,6 +120,7 @@ def lock_sources(output, torch, plan, base, folds, code_sha):
     return digest(lock)
 
 
+# 依影像列與批次讀取預先建立的編碼特徵。
 class FeatureStore:
     """One immutable local BF16 feature row per inner-train image."""
 
@@ -162,6 +165,7 @@ class FeatureStore:
         return features.view(self.torch.bfloat16).cuda()
 
 
+# 復原模型及訓練狀態，以接續保存時的更新進度。
 def load_state(torch, folder, context, required):
     candidates, present = [], False
     for slot in ('a', 'b'):
@@ -398,6 +402,7 @@ def score_images(torch, stage1, encoder, base, output, fold, models, included):
     return observe
 
 
+# 用內折結果決定外折推論要使用的校準設定。
 def calibrate(rows, records, seed, model_hashes):
     labels = common.labels(rows)
     features = common.columns(records)

@@ -1,3 +1,4 @@
+# 命令列入口，支援檢測單張影像、批次掃描資料夾與列出可用折別。
 """Inspect an image or folder with the offline Dinoyolo pipeline."""
 
 import argparse
@@ -9,6 +10,7 @@ from .pipeline import run_batch
 from .schemas import InferenceConfig
 
 
+# 把命令列選項轉成共用推論設定，模型與成果格式和圖形介面共用。
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("input", nargs="?", type=Path, help="Image file or directory")

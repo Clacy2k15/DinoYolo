@@ -1,3 +1,4 @@
+# 以 NumPy 計算凍結的分類器和分數轉換，沿用匯出時的模型參數。
 """Evaluate frozen scikit-learn model parameters with NumPy only."""
 
 import json
@@ -12,6 +13,7 @@ def sigmoid(x):
     return np.exp(-np.logaddexp(0., -x))
 
 
+# 先減去最大值，再計算指數，可降低大分數造成的數值溢位。
 def softmax(x):
     exp = np.exp(x - x.max(axis=1, keepdims=True))
     return exp / exp.sum(axis=1, keepdims=True)
@@ -26,6 +28,7 @@ class NumericHead:
     def array(self, key):
         return self.arrays[f"{self.spec['prefix']}_{key}"]
 
+    # 依匯出模型種類重建前處理與分數，維持各類別原有的排列。
     def decision_function(self, features):
         x = np.asarray(features)
         if self.spec["transform"]:
@@ -76,6 +79,7 @@ class NumericHead:
         return self.classes_[(score > 0).astype(int) if score.ndim == 1 else score.argmax(axis=1)]
 
 
+# 同時讀取 JSON 結構及 NPZ 陣列，將參數交給各數值分類頭。
 def load_heads(directory):
     metadata = json.loads((directory / "heads.json").read_text(encoding="utf-8"))
     if metadata["version"] != 1:

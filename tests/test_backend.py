@@ -1,3 +1,4 @@
+# 檢查推論資料契約及凍結權重可用時的後端整合流程。
 """Contract tests and optional integration checks with the frozen weight bundles."""
 
 from contextlib import nullcontext
@@ -18,6 +19,7 @@ from dinoyolo_app.pipeline import discover_images, run_batch
 from dinoyolo_app.schemas import DefectItem, InferenceConfig
 
 
+# 以可控的測試模型模擬兩階段的輸出，讓基本測試可獨立執行。
 class TestRuntime:
     __test__ = False
     inference_mode = staticmethod(nullcontext)
@@ -67,6 +69,7 @@ def engine():
     return result
 
 
+# 分別核對 OK 提早結束及 NG 進入 Stage 2 的耗時欄位。
 @pytest.mark.parametrize("route", ROUTES)
 @pytest.mark.parametrize("policy", POLICIES)
 def test_routing_and_timing(engine, route, policy):
@@ -116,6 +119,7 @@ def test_batch_nested_outputs(engine, tmp_path):
     assert "ERROR 1" in Path(summary.log_path).read_text(encoding="utf-8")
 
 
+# 驗證權重包不接受預期清單以外的 ZIP 項目。
 def test_archive_rejects_unexpected_entries(tmp_path):
     import zipfile
 
@@ -150,6 +154,7 @@ def test_real_bundles():
                 engine.close()
 
 
+# 在支援的 CUDA 環境檢查 FP16 路徑的異常分數維持有限值。
 def test_cuda_fp16_fallback(monkeypatch):
     from dinoyolo_app import engine as engine_module
 

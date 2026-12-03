@@ -1,3 +1,4 @@
+# D16 的多模型路由、內折校準與凍結路線評估。
 """D16 model routing, inner-only calibration, and frozen batch-one inference."""
 
 from itertools import product as combinations
@@ -78,6 +79,7 @@ def ensemble_weights(members, scheme):
     return [.6 if scheme == 'b0_heavy' and m.startswith('D15') else 1. for m in members]
 
 
+# 載入各凍結分支、分類頭及融合設定，提供單張候選推論。
 class Models:
     def __init__(self, fold, settings, source, base, encoder, decoder, development, tables, source_id):
         self.settings = settings
@@ -298,6 +300,7 @@ class Models:
                     batch=1,warmup=self.settings['benchmark_warmup'],**META)
 
 
+# 枚舉門檻組合，量化各操作點的偵測與分類結果。
 def sweep(rows, mode, num_beta):
     scores = sorted({s for row in rows for s in row['modes'][mode]['scores']},reverse=True)
     first = math.nextafter(scores[0],math.inf) if scores else 1.
@@ -314,6 +317,7 @@ def sweep(rows, mode, num_beta):
     return thresholds,events.cumsum(axis=0)
 
 
+# 依內折候選選出設定，供外折回放直接使用。
 def calibrated(model, rows):
     cap, betas = model.settings['fp_caps'][str(model.fold)],model.settings['beta']
     results = {R0:model.anchor,A1:{}}

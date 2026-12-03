@@ -1,3 +1,4 @@
+# D19 的內折結果比較、外折回放與各路線延遲量測。
 """D19 inner selection, anchored outer replay and per-route live latency."""
 
 from itertools import product
@@ -58,6 +59,7 @@ def blocks(output, folder, rows, identity, observe, size, progress, stopped):
     return complete
 
 
+# 將單類別模型、對照分支及路由資訊集中建立。
 class Models:
     def __init__(self, root, hot, settings, base, source, encoder, decoder, rows, d5_points, device, *, fold=2, rgb_hot=None):
         self.root, self.hot, self.settings, self.device = root, hot, settings, device
@@ -216,6 +218,7 @@ def payload(models, row):
     return bgr.shape[:2], ground_truth(samples, bgr.shape[:2]), score, Image(models, bgr, features) if passed else None
 
 
+# 產生內折操作點用的單張評估列。
 @torch.inference_mode()
 def inner_row(models, row, routes):
     settings = models.settings
@@ -264,6 +267,7 @@ def select(settings, rows, tag):
             for policy, value in points.items()}
 
 
+# 回放已固定的外折路線，記錄最終判決和瑕疵。
 @torch.inference_mode()
 def outer_row(models, points, row):
     shape, truth, score, image = payload(models, row)

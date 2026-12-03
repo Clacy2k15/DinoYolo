@@ -1,3 +1,4 @@
+# D17 的基本路線與救援分支評估，以內折決定操作點。
 """Inner-only operating points and gate-conditional D17 inference."""
 
 from itertools import product
@@ -34,6 +35,7 @@ def total(rows, name, beta=0, threshold=0.):
     return sum((count(row,name,beta,threshold) for row in rows),start=np.zeros(10,dtype=np.int64))
 
 
+# 先在內折比較基本路線，固定外折要回放的操作設定。
 def select_base(rows, settings, anchor, fold):
     limit = settings['fp_caps'][str(fold)]
     beta = settings['betas']
@@ -85,6 +87,7 @@ def base_is_empty(row, name, point):
     return not any(s>=point['threshold'] for s in row['modes'][name]['scores'])
 
 
+# 依既定限制評估救援候選與操作門檻。
 def choose_rescue(baseline, candidates, name, limit=None):
     """Every candidate replaces exactly one baseline zero, so counts are additive."""
     totals = np.asarray(baseline,dtype=np.int64).copy()
@@ -111,6 +114,7 @@ def proposal_passes(pred, threshold):
     return threshold is not None and len(pred['scores']) > 0 and pred['scores'][0] >= threshold
 
 
+# 保存單張影像可重用的推論資訊與候選結果。
 class ImageInference:
     """Keep one image's candidate groups in RAM and reuse them for fallback."""
 
@@ -240,6 +244,7 @@ def outer_recipe(settings, points, best, rescue, route, policy):
     return settings['routes'][route],points[route][policy],None,None
 
 
+# 將已選定的條件應用於外折影像，記錄固定路線的結果。
 @torch.inference_mode()
 def outer(models, row, points, best, rescue, expected):
     rgb,score,is_ng,features = gate(models,row)

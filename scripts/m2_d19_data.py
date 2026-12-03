@@ -1,3 +1,4 @@
+# 重播 D5 資料流與影像幾何，把瑕疵標成 D19 的單一前景類別。
 """Replay the D5 stream, geometry and flip with class 0 targets."""
 
 import hashlib
@@ -29,6 +30,7 @@ def source_image(rgb_root, data_root, row, *, image_reader=None):
     return image, samples
 
 
+# 將單張影像、框與遮罩整理成分割模型讀取的張量。
 def tensor_sample(image, heat, size, flip=False):
     height, width = image.shape[:2]
     nh, nw, top, left, _ = geometry(height, width, size)
@@ -88,6 +90,7 @@ class SegData(Dataset):
                     product_id=product, training_product_id=product if self.products is None else self.products[row['category']])
 
 
+# 記錄抽樣次序，供續跑重建既定資料流。
 def order_manifest(rows, settings):
     effective = settings['effective_batch']
     assert effective == 16
@@ -103,6 +106,7 @@ def order_manifest(rows, settings):
     return dict(sizes=sizes, epochs=epochs)
 
 
+# 從已保存的進度重新建立當前抽樣位置。
 def sampler_at(rows, settings, manifest, epoch, cursor):
     if epoch == settings['epochs']:
         assert cursor == 0

@@ -1,3 +1,4 @@
+# D18 的異質遮罩融合、內折選點和批次大小為一的凍結回放。
 """Inner-only operating points, heterogeneous Mask-WBF and frozen batch-one replay."""
 
 from itertools import product
@@ -31,6 +32,7 @@ REF = {R0: E1_R0, B2: A2_B2}
 AGNOSTIC = 'class_agnostic'
 
 
+# 集中保存單折候選路線用到的模型和已鎖定的設定。
 class FoldModels:
     def __init__(self, fold, base, source, frozen, encoder, decoder, train):
         self.fold = fold
@@ -69,6 +71,7 @@ def mask_groups(predictions, heterogeneous, overlap):
     return groups
 
 
+# 整理單張影像在各分支取得的候選，供融合與重複評估。
 class ImageCandidates:
     def __init__(self, models, settings, rgb, features):
         self.models, self.settings, self.rgb = models, settings, rgb
@@ -153,6 +156,7 @@ def select_points(rows, options, betas, cap):
     return choices
 
 
+# 依內折結果挑選救援條件，讓外折依固定設定執行。
 def choose_fallback(rows, point, mode, limit=None):
     beta = point['beta_index']
     name, threshold = point['mode_key'], point['threshold']

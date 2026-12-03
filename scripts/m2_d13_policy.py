@@ -1,3 +1,4 @@
+# D13 的切分驗證、特徵融合校準與候選路線排序。
 """D13 split audit, fusion calibration and predeclared champion selection."""
 
 from collections import defaultdict
@@ -61,6 +62,7 @@ def splits(data):
     return dev, folds
 
 
+# 用正常影像估計分數的正規化參數。
 def normal_stats(values, target, product_names):
     """Statistics are keyed by the labelled source product from inner-train OK."""
     stats = {}
@@ -140,6 +142,7 @@ def score(model, x, product):
     return (logits + np.asarray([model['offsets'].get(int(p), 0.) for p in product])).astype(np.float32)
 
 
+# 按照既定規則比較融合方案，並保留驗證過的設定。
 def choose_fusion(x, product, rows, config, baseline=False):
     y = common.labels(rows)
     membership = stratified_groups(rows, config['seed'])
@@ -174,6 +177,7 @@ def choose_fusion(x, product, rows, config, baseline=False):
                        **operating_points(values, y))
 
 
+# 以同一組校準資料計算各誤報限制對應的操作點。
 def operating_points(values, y):
     current = d11.point(values, y)
     return dict(threshold=current['threshold'], inner=current,

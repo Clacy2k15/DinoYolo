@@ -1,3 +1,4 @@
+# 準備 D17 回放要用的 D15／D16 已驗證結果和三個 B0 分支。
 """Stage the exact D16 and D15 readbacks and the three frozen B0 members."""
 
 from importlib.metadata import version
@@ -18,6 +19,7 @@ META = dict(optimizer_updates=0,independent_test_read=False)
 ANCHOR = 'E1_B0_3seed_ROIv2'
 
 
+# 核對上游資產版本和雜湊，再準備折別所需的本機輸入。
 def stage(settings, code):
     from m2_d15_inventory import inventory
 

@@ -1,3 +1,4 @@
+# Dinomaly2 的固定架構、凍結 DINOv3 編碼、異常圖生成與訓練工具。
 """Pinned Dinomaly2 architecture, FP32-sensitive operations and encoder-only cache."""
 import copy
 import math
@@ -108,6 +109,7 @@ class Decoder(nn.Module):
         return en, de
 
 
+# 依設定建立共用編碼器和對應的異常重建模型。
 def make_model(cfg, device="cuda"):
     encoder = dinov3_vitb16(pretrained=False)
     state = torch.load(ROOT / cfg["weight"], map_location="cpu", weights_only=True)
@@ -132,6 +134,7 @@ def make_model(cfg, device="cuda"):
     return encoder, model
 
 
+# 集中執行編碼並選擇裝置支援的精度，供快取和線上推論使用。
 @torch.no_grad()
 def encode(encoder, images, cfg, dtype=torch.bfloat16):
     encoder.eval()
@@ -196,6 +199,7 @@ def restore_rng(state):
     torch.cuda.set_rng_state_all(state["cuda"])
 
 
+# 保存可重用的編碼器結果，降低訓練中重複讀圖和計算的成本。
 def cache_features(encoder, dataset, cfg, device, announce):
     n = len(dataset)
     shape = (n, 8, 789, 768)
@@ -222,6 +226,7 @@ def cache_features(encoder, dataset, cfg, device, announce):
     return cache
 
 
+# 比較編碼特徵與重建結果，整理各層產生的像素異常圖。
 @torch.no_grad()
 def anomaly_maps(en, de, cfg):
     with torch.autocast("cuda", enabled=False):

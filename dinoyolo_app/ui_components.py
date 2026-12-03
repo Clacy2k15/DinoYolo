@@ -1,3 +1,4 @@
+# Streamlit 的顯示元件與樣式，負責統計卡、耗時圖和影像檢視。
 """Modular Streamlit UI components for the Dinoyolo defect inspection app.
 
 Styled with a crisp light analytics palette inspired by modern minimalist dashboards:
@@ -66,6 +67,7 @@ def _field_stat(summary: BatchRunSummary, field_name: str, metric: str) -> float
     return 0.0
 
 
+# 以簡短折線表示依輸入順序排列的量測值。
 def _sparkline_svg(values: list[float], stroke: str = "#1B59F8", uid: str = "sp") -> str:
     """Build a crisp inline royal-blue area sparkline SVG."""
     if not values:
@@ -98,6 +100,7 @@ def _sparkline_svg(values: list[float], stroke: str = "#1B59F8", uid: str = "sp"
     )
 
 
+# 設定頁面配色和元件間距，並區分主頁面及側欄。
 def inject_custom_css() -> None:
     """Apply crisp light analytics styling that stays readable even if Streamlit/OS starts in dark mode."""
     st.markdown(
@@ -655,6 +658,7 @@ def _kpi_card_html(
     )
 
 
+# 將本批的 OK、NG、錯誤張數和瑕疵統計呈現在結果上方。
 def render_summary_metrics(summary: BatchRunSummary) -> None:
     """Render elevated white KPI cards with optional blue sparklines matching the light analytics palette."""
     total = max(1, summary.total_images)
@@ -862,6 +866,7 @@ def _stage_breakdown_rows(summary: BatchRunSummary) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
+# 分開顯示批次彙整與逐張耗時，方便找出較慢的推論階段。
 def render_timing_breakdown(summary: BatchRunSummary) -> None:
     """Visualize Stage 1 and Stage 2 five-substage latency across the batch."""
     st.subheader("推論速度拆解（Stage 1 + Stage 2 五子階段）")
@@ -1065,6 +1070,7 @@ def _align_original_to_annotated(orig_img: Image.Image, ann_img: Image.Image) ->
     return canvas
 
 
+# 使用工作階段的選取索引同步下拉選單、導航按鈕及影像內容。
 def render_image_inspector(summary: BatchRunSummary) -> None:
     """Interactive per-image inspector with OK/NG filter, visual comparison, defect table, and speed chart."""
     st.subheader("檢測結果影像與瑕疵檢視器")
@@ -1212,6 +1218,7 @@ def render_image_inspector(summary: BatchRunSummary) -> None:
     _render_single_timing(result)
 
 
+# 呈現本次成果路徑，並提供已產生的報表檔案。
 def render_outputs_and_logs(summary: BatchRunSummary) -> None:
     """Display output paths, download buttons, and inline log viewer."""
     st.subheader("自動輸出檔案與 Log 紀錄")

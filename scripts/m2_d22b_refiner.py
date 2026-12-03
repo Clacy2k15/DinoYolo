@@ -1,3 +1,4 @@
+# 八通道遮罩共識精修器 RefinerV2，以及混合來源的訓練樣本。
 """Eight-channel consensus refiner and its mixed-domain training examples."""
 
 import cv2
@@ -37,6 +38,7 @@ def prior_penalty(iou):
     return torch.where(iou >= .70, .02, .0001)
 
 
+# 合併遮罩預測誤差及先驗約束，控制精修偏離初始遮罩的幅度。
 def objective(x, truth, raw_delta, prior):
     delta = bounded(raw_delta)
     value = logits(prior, delta)
@@ -50,6 +52,7 @@ def objective(x, truth, raw_delta, prior):
     return .4 * F.binary_cross_entropy_with_logits(value, truth) + .6 * (1. - dice.mean()) + penalty
 
 
+# 對稱視角的預測先轉回原方向，再與其他視角合併。
 def forward_views(model, x, products, name, tta):
     if tta and name in TTA_PRODUCTS:
         both = model(torch.cat([x, x.flip(-1)]), products.repeat(2)).float()
@@ -68,6 +71,7 @@ def base_prior(triplet, name):
     return .5 * mean + .5 * maximum
 
 
+# 將多個分割成員的遮罩資訊整理為精修器的共識輸入。
 def consensus(mean, maximum, votes):
     if votes == 1:
         return 0.

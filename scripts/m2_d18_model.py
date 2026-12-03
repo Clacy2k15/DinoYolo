@@ -1,3 +1,4 @@
+# D18 的 YOLO26 one-to-many 模型路徑、訓練目標和候選解碼。
 """Lock the YOLO26 one-to-many path, targets and D18 candidate decoding."""
 
 import copy
@@ -16,6 +17,7 @@ from m2_d15_model import classes_by_product
 CLASSES = {'C69': 69, 'L1': 1}
 
 
+# 依凍結架構建立預期的分割模型，供載入相容權重。
 def build(settings, arm, device, weights=None, initial=True, training=True):
     from stage1_model import seed_all
 
@@ -43,6 +45,7 @@ def build(settings, arm, device, weights=None, initial=True, training=True):
     return model
 
 
+# 停用 one-to-one 推論分支，保留本輪需要的 one-to-many 模型頭與訓練損失。
 def prune(model, training):
     head = model.model[-1]
     head.end2end = False
@@ -71,6 +74,7 @@ def prune(model, training):
     model.criterion = criterion
 
 
+# 整理分割預測的分數與遮罩，交給下游候選處理。
 @torch.inference_mode()
 def candidate(model, image, product, table):
     with torch.autocast('cuda', dtype=torch.bfloat16):

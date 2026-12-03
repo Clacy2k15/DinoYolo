@@ -1,3 +1,4 @@
+# 將瑕疵框、遮罩、座標與熱圖轉成可檢視的原圖尺寸成果。
 """Render RGB inspection overlays at the original image scale."""
 
 import numpy as np
@@ -9,6 +10,7 @@ from .schemas import InferenceResult, OverlayMode
 COLORS = ((255, 108, 97), (87, 203, 255), (255, 196, 95), (176, 135, 255))
 
 
+# 依疊圖選項繪製框或遮罩，並將標籤位置限制在畫面內。
 def render_result(
     rgb: np.ndarray,
     result: InferenceResult,
@@ -64,6 +66,7 @@ def render_result(
     return np.asarray(canvas).copy()
 
 
+# 將熱圖對齊原圖大小，再以顏色疊圖顯示異常區域。
 def render_heatmap_overlay(rgb: np.ndarray, anomaly_map: np.ndarray, alpha: float = 0.45) -> np.ndarray:
     if not 0 <= alpha <= 1:
         raise ValueError("Heatmap opacity must be between 0 and 1")

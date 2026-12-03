@@ -1,3 +1,4 @@
+# 準備 D19 所需的 F2 封存、D5 訓練輸入及已鎖定的評估來源。
 """Stage the F2 archive, authentic D5 training inputs and frozen evaluation anchors."""
 
 from importlib.metadata import version
@@ -35,6 +36,7 @@ def immutable(path, record):
         common.save(path, record)
 
 
+# 讀取並核對本輪訓練與評估的資料切分。
 def splits(root):
     path = root / DATA / 'splits'
     development = common.read_rows(path / 'development.csv')
@@ -53,6 +55,7 @@ def splits(root):
     return development, tables
 
 
+# 在解包前確認封存項目的目的路徑留在預期目錄。
 def safe_path(name):
     path = PurePosixPath(name)
     assert not path.is_absolute() and '..' not in path.parts and path.name != 'test.csv'
@@ -93,6 +96,7 @@ def install_vendor(root, manifest, legacy_hashes, versions):
     return found
 
 
+# 以已驗證的資料和版本建立本機工作目錄。
 def stage(root, hot, project, output, settings, code, updates):
     from m2_d15_stage import Snapshot
     from m2_d16_stage import verified

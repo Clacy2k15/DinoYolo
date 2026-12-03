@@ -1,3 +1,4 @@
+# 提供 D8 的設定、工作目錄、執行記錄與續跑預算檢查。
 """D8 paths and atomic bookkeeping, independent of completed experiment state."""
 
 import json
@@ -29,6 +30,7 @@ def now():
     return datetime.now(timezone(timedelta(hours=8))).isoformat()
 
 
+# 以折別和 YOLO 隨機種子區隔各工作目錄。
 def context_dir(fold, seed):
     return OUT / f'contexts/F{fold}_Y{seed}'
 
@@ -47,6 +49,7 @@ def used_seconds():
     return clock['used_seconds'] + elapsed
 
 
+# 在已有暫停請求或使用時間達上限時，停止後續訓練步。
 def guard(fitting=False):
     if (OUT / 'pause_requested.json').exists():
         raise Interrupted('explicit pause requested')

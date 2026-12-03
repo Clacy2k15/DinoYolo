@@ -1,3 +1,4 @@
+# 依產品建立局部特徵庫，並支援位置感知的 PatchCore 查詢。
 """Per-product local and position-aware banks with image-level exclusion."""
 
 import math
@@ -15,6 +16,7 @@ def parts(features, resolution):
     return features[:, 0], features[:, 1:1+n], features[:, 1+n:]
 
 
+# 以貪婪選樣保留有代表性的局部特徵，控制特徵庫大小。
 def greedy_coreset(patches, owners, size):
     if len(patches) <= size:
         return patches, owners
@@ -59,6 +61,7 @@ def build_bank(cache, train_ok, image_indexes, resolution, plan):
                 training_ok_ids=[row['image_id'] for row in train_ok], resolution=resolution)
 
 
+# 搜尋近鄰時可排除查詢影像本身，避免同一張影像成為自己的參照。
 class Bank:
     def __init__(self, state, neighbors):
         self.local = state['local'].cuda().T.contiguous()
@@ -91,6 +94,7 @@ class Bank:
         return local, best
 
 
+# 將局部異常圖轉成供影像級判決使用的統計量。
 def heat_stats(heat, fractions):
     ordered = heat.sort(dim=-1, descending=True).values
     return torch.stack((ordered[:, 0], *(

@@ -1,3 +1,4 @@
+# 使用 D5 的 YOLO26 雙分支損失架構，建立 D19 的單類別前景分割模型。
 """D5's dual-tower YOLO26 loss with a single foreground class."""
 
 import copy
@@ -12,6 +13,7 @@ from ultralytics.utils.loss import E2ELoss, SegmentLoss26
 from stage1_model import seed_all
 
 
+# 供訓練和推論建立指定類別數、架構與裝置的分割模型。
 def build(settings, device, weights, classes=1, initial=True, *, architecture=None):
     seed_all(settings['yolo_seed'])
     pretrained = YOLO(str(weights)).model.float() if weights is not None else None
@@ -40,6 +42,7 @@ def build(settings, device, weights, classes=1, initial=True, *, architecture=No
     return model.to(device)
 
 
+# 套用訓練需要的損失設定，使模型頭的標註規則一致。
 def install_loss(model):
     model.criterion = model.init_criterion()
     assert isinstance(model.criterion, E2ELoss)
@@ -54,6 +57,7 @@ def loss_schedule(criterion, epoch):
     criterion.o2o = criterion.total - criterion.o2m
 
 
+# 解碼原始分割張量，產生用於後續定位的候選資訊。
 @torch.inference_mode()
 def decode_raw(model, image, allowed, device):
     with torch.autocast(device.type, dtype=torch.bfloat16, enabled=device.type == 'cuda'):

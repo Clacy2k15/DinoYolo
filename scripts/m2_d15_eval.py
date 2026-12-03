@@ -1,3 +1,4 @@
+# D15 以原圖座標做一對一比對，並使用內折結果選操作點。
 """Original-resolution one-to-one D15 evaluation and inner-only operating points."""
 
 from collections import defaultdict
@@ -19,6 +20,7 @@ BETAS = (0., .25, .5, .75, 1.)
 META = dict(independent_test_read=False)
 
 
+# 重用完整的評估分段，以便中斷後從已完成項目接續。
 def resumable(folder, rows, identity, observe, **state):
     result = []
     for offset in range(0,len(rows),BLOCK):
@@ -80,6 +82,7 @@ def inner_rows(model, view, train_count, routing, rows, roi, input_channels, fol
     return resumable(folder,rows,identity,observe,**state)
 
 
+# 在一對一配對結果上計算真陽性、誤報與漏檢。
 def count(record, mode, beta, threshold):
     data = record['modes'][mode]
     stored = np.asarray(data['scores'])
@@ -108,6 +111,7 @@ def key(metrics_):
     return (metrics_['class_f1'],metrics_['localization_f1'],metrics_['recall'],-metrics_['fp_per_image'])
 
 
+# 掃描候選操作點並檢查其內折偵測或分類表現。
 def points(rows, fp_cap):
     leading = {arm: {} for arm in ('base','ROI')}
     for mode in MODES:

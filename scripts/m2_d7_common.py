@@ -1,3 +1,4 @@
+# D7 與後續模組共用的來源驗證、切分讀取和斷點寫入工具。
 """Shared provenance and file operations for the approved M0/M1/M2 experiment."""
 import csv
 import hashlib
@@ -83,6 +84,7 @@ def rows(path):
     with Path(path).open(encoding='utf-8-sig', newline='') as stream:
         return list(csv.DictReader(stream))
 
+# 從已保存的資料清單取得指定折別的切分。
 def split(repeat, fold, role):
     assert repeat==1 and fold in (2,3) and (not CV_FOLD or fold==CV_FOLD), 'D7 fold/seed scope mismatch'
     assert role in ('inner_train', 'inner_val', 'train', 'val')
@@ -104,6 +106,7 @@ def event(stage, **kw):
         stream.write(json.dumps(record, ensure_ascii=False, allow_nan=False)+'\n')
     print(json.dumps(record, ensure_ascii=False, allow_nan=False), flush=True)
 
+# 透過暫存檔更新張量檔，避免留下一個半寫入的正式斷點。
 def torch_save(path, value):
     import torch
     path = Path(path)
@@ -112,6 +115,7 @@ def torch_save(path, value):
     torch.save(value, temp)
     os.replace(temp, path)
 
+# 對照鎖檔檢查上游資產的雜湊。
 def assert_source_lock():
     lock=read(GLOBAL_OUT/'provenance/source_lock.json')
     for rel,expected in lock['hashes'].items():assert sha(ROOT/rel)==expected,'D7 source changed: '+rel

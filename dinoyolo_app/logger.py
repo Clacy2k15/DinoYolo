@@ -1,3 +1,4 @@
+# 將檢測結果整理成 JSON、CSV 和可供查閱的文字日誌。
 """Machine-readable and human-readable batch output."""
 
 import csv
@@ -10,6 +11,7 @@ import numpy as np
 from .schemas import BatchRunSummary, DefectItem, TimingBreakdown
 
 
+# 排除推論錯誤的影像，再分別彙整整批、OK 與 NG 的耗時。
 def timing_stats(results):
     def describe(values):
         if not values:
@@ -29,6 +31,7 @@ def timing_stats(results):
     return dict(stats, **total, fps=1000 / total["mean"] if total["mean"] else 0.)
 
 
+# 每張影像寫一筆摘要，每個瑕疵另外寫一筆明細，方便後續比對。
 def write_logs(summary: BatchRunSummary) -> None:
     results = summary.to_dict()
     Path(summary.results_json_path).write_text(

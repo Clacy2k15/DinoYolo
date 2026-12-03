@@ -1,3 +1,4 @@
+# 檢查真實後端可用性，也提供可重現的模擬推論以驗證介面。
 """Backend bridge and standalone mock backend for the Dinoyolo Streamlit GUI.
 
 Reuses Codex's ``schemas.py``, ``visualizer.py``, ``logger.py``, and ``pipeline.py``
@@ -130,6 +131,7 @@ def get_safe_device_info(engine_mod: Optional[Any] = None) -> dict[str, Any]:
     return info
 
 
+# 分開檢查後端匯入、可用折別、共用編碼器及裝置資訊。
 def get_backend_status(weights_dir: str | Path = "weights/deploy") -> dict[str, Any]:
     """Inspect whether Codex's inference engine and GitHub Releases fold bundles are ready."""
     engine_mod = _try_import("dinoyolo_app.engine")
@@ -163,6 +165,7 @@ def get_backend_status(weights_dir: str | Path = "weights/deploy") -> dict[str, 
     }
 
 
+# 以固定規則產生測試用瑕疵與耗時欄位，供介面展示與測試。
 class MockDinoyoloEngine:
     """Deterministic contract-compatible mock engine for standalone UI testing and demos."""
 
@@ -335,6 +338,7 @@ class MockDinoyoloEngine:
         return result, anomaly_map
 
 
+# 沿用正式輸出格式，讓前端測試可核對相對路徑、標註與日誌。
 def run_mock_batch(
     engine: MockDinoyoloEngine,
     inputs: str | Path | list[Path],

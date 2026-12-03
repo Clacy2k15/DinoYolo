@@ -1,3 +1,4 @@
+# 在凍結的 L1 單前景分支上接入 D8 殘差轉接層。
 """Fit D8 residual adapters using the frozen, single-class L1 assigner."""
 
 import torch
@@ -15,6 +16,7 @@ from m2_d19_train import resume, status, tensor_save
 from stage1_model import restore_rng, rng_state, seed_all
 
 
+# 沿用凍結的分割幾何，將轉接層提供的分類訊號接入候選。
 class Foreground(nn.Module):
     def __init__(self, parent, settings):
         super().__init__()
@@ -62,6 +64,7 @@ class Foreground(nn.Module):
         return prediction.float(), raw['proto'][0].float()
 
 
+# 用固定的前景目標更新轉接層，保存可重用的權重。
 def fit(settings, output, rows, source, model, parent_sha, source_sha, assess, stopped, heartbeat):
     fold, device, cfg = settings['fold'], model.device, settings['adapter']
     target = output / f'F{fold}/S_L1'

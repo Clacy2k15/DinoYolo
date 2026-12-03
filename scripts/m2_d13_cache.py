@@ -1,3 +1,4 @@
+# D13 的資料來源稽核、凍結編碼和可獨立續作的特徵快取。
 """D13's independently resumable source audit and frozen feature preparation."""
 
 import argparse
@@ -38,6 +39,7 @@ def launch_status(stage, **values):
     common.status(OUTPUT, stage, independent_test_read=False, **values)
 
 
+# 在本機準備鎖定的開發資料、切分與上游模型輸入。
 def stage_inputs(development, folds, base):
     rgb = D11 / 'provenance/d11-development-images.zip'
     receipt = common.read(rgb.with_suffix('.json'))
@@ -155,6 +157,7 @@ def chunk_paths(resolution, start, end):
     return persistent.with_suffix('.npy'), persistent.with_suffix('.json'), local
 
 
+# 確認快取分段符合目前的輸入與完整性條件，再判定能否重用。
 def valid_chunk(record, identity, rows, resolution, start, end):
     expected = dict(identity=identity, resolution=resolution, start=start, end=end,
                     image_ids_sha256=digest(common.ids(rows)), independent_test_read=False)
@@ -163,6 +166,7 @@ def valid_chunk(record, identity, rows, resolution, start, end):
     return expected
 
 
+# 逐段取得特徵，讓中斷後可從已驗證的分段繼續。
 def cached_features(torch, encoder, development, base, plan, identity, pool):
     block = plan['feature_save_every']
     count = len(development)

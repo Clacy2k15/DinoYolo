@@ -1,3 +1,4 @@
+# 在壓縮的遮罩機率網格上執行 Mask-WBF，讓每個成員對一群候選最多投一票。
 """Deterministic, single-vote Mask-WBF on the compact probability grid."""
 
 from dataclasses import dataclass, field
@@ -5,11 +6,13 @@ from dataclasses import dataclass, field
 import numpy as np
 
 
+# 用遮罩的交集與聯集衡量兩個候選的重疊。
 def mask_iou(a, b):
     intersection = np.count_nonzero(a & b)
     return intersection / max(np.count_nonzero(a | b), 1)
 
 
+# 保存群組投票及其對應的遮罩資訊，供後續融合。
 @dataclass
 class Cluster:
     total: float
@@ -25,6 +28,7 @@ class Cluster:
         return mask if mask.any() else self.fallback
 
 
+# 按分數處理候選並依遮罩重疊加入群組，最後融合各成員的預測。
 def fuse(predictions, weights, threshold, *, mask_variants=False):
     """Each input holds scores, class_probs and bounded continuous mask_probs."""
     proposals = sorted((-float(score) * weights[member], member, index)

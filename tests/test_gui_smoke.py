@@ -1,3 +1,4 @@
+# 透過 Streamlit AppTest 核對輸入、下載、結果檢視與關閉流程。
 """Automated frontend smoke & contract tests for the Dinoyolo Streamlit GUI."""
 
 from __future__ import annotations
@@ -27,6 +28,7 @@ from dinoyolo_app.ui_mock import (
 )
 
 
+# 建立含同名影像與 ground_truth 的測試目錄，以驗證掃描與輸出規則。
 def _make_mvtec_like_tree(root: Path) -> Path:
     """Create a synthetic MVTec-AD product folder with colliding 000.png names and ground_truth."""
     product_dir = root / "bottle"
@@ -151,6 +153,7 @@ class TestFrontendContractAndMockPipeline(unittest.TestCase):
 
 
 class TestStreamlitAppSmoke(unittest.TestCase):
+    # 模擬下載完成後，確認新折別出現在推論選單。
     def test_downloaded_fold_becomes_selectable(self) -> None:
         import tempfile
         from unittest.mock import patch
@@ -240,6 +243,7 @@ class TestStreamlitAppSmoke(unittest.TestCase):
                 else:
                     os.environ["DINOYOLO_UI_MOCK"] = prev_env
 
+    # 模擬下拉選單、下一張、上一張和重新檢測，核對影像索引。
     def test_uploaded_image_inspector_keeps_selection_on_rerun(self) -> None:
         import tempfile
         from unittest.mock import patch
@@ -282,6 +286,7 @@ class TestStreamlitAppSmoke(unittest.TestCase):
             app.button(key="btn_run_upload").click().run()
             self.assertEqual(selector().value, 0)
 
+    # 分別確認釋放 GPU 和停止服務的狀態變化。
     def test_streamlit_shutdown_dialog_options(self) -> None:
         try:
             from streamlit.testing.v1 import AppTest

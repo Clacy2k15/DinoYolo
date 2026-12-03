@@ -1,3 +1,4 @@
+# 查核並準備 D15 使用的開發資料和原始模型輸入。
 """Stage only the approved Development assets and original D15 model inputs."""
 
 from importlib.metadata import version
@@ -68,6 +69,7 @@ def partition_layout(archive):
     return file.offset_data + begin*512, (end-begin+1)*512
 
 
+# 讀取快照索引，以隨機存取找出指定檔案的內容。
 class Snapshot:
     def __init__(self, work_dir=None, on_status=None, snapshots_dir=None, index_metadata_sha256=None):
         self.reader = None
@@ -155,6 +157,7 @@ def direct_path(name):
     return None
 
 
+# 選用可讀來源取得指定資產，寫入前核對預期雜湊。
 def stage_asset(snapshot, name, expected, target=None):
     target = target if target is not None else cache.ROOT / safe(name)
     if target.is_file() and common.sha(target) == expected:
@@ -239,6 +242,7 @@ def signature(path, receipt, name):
     return actual
 
 
+# 依折別整理上游模型，記錄後續推論可辨識的來源。
 def stage_models(snapshot, splits):
     last13 = common.read(D13 / 'provenance/final_readback.json')
     last14 = common.read(D14 / 'provenance/final_readback.json')
@@ -325,6 +329,7 @@ def stage_legacy(snapshot):
                 ultralytics=pins['ultralytics'], contexts=choices)
 
 
+# 準備影像和標註的對應資訊，供本機資料讀取。
 def stage_labels(snapshot, development, splits):
     from PIL import Image
     import numpy as np

@@ -1,3 +1,4 @@
+# 核對 D18 的凍結開發輸入，準備本機快取和訓練視圖。
 """Verify the frozen Development inputs and stage D18's local disk caches."""
 
 from importlib.metadata import version
@@ -23,6 +24,7 @@ D16 = cache.EXPERIMENTS / 'm2_d16_ensemble'
 D17 = cache.EXPERIMENTS / 'm2_d17_boost'
 
 
+# 在啟動資料讀取前驗證權重、標註和來源清單。
 def stage(settings, code, progress):
     from m2_d15_inventory import inventory
     from m2_d5_common import install_vendor_path
@@ -106,6 +108,7 @@ def stage(settings, code, progress):
     return base, development, splits, source, receipts, anchor
 
 
+# 依指定切分建立訓練視圖，對齊影像和特徵來源。
 def training_views(router, development, tables, rgb, fold, source_id):
     rows = tables['inner_train'] + tables['inner_val']
     directory = HOT / f'F{fold}'

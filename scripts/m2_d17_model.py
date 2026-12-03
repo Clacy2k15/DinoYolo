@@ -1,3 +1,4 @@
+# D17 的凍結路由、共享分支前向計算與幾何 ROI 模型。
 """Frozen 4-channel routing, shared S/P forward, and the geometry ROI ablation."""
 
 import copy
@@ -24,6 +25,7 @@ from m2_d17_geometry import reflect, restore_mask, unflip, zoom_box
 from m2_d17_stage import CACHE, META, OUT, prior
 
 
+# 將共用編碼器產生的訊號整理為產品路由和異常資訊。
 class Router(Routing):
     def __init__(self, fold, base, source, encoder, decoder, inner_train, *, work_dir=None, data_dir=None):
         self.cfg, self.encoder = base, encoder
@@ -64,6 +66,7 @@ def example(rgb, mask, box):
     return crop_roi(rgb,mask,box),geometry
 
 
+# 以局部特徵和幾何條件比較 ROI 分類效果。
 class RoiV1g(Roi):
     def __init__(self, encoder, base, settings):
         super().__init__(encoder,base)
@@ -139,6 +142,7 @@ class RoiV1g(Roi):
         return fit.predict_proba(self.features(items))
 
 
+# 建立單張推論需要的凍結分支及分類頭。
 class Models:
     def __init__(self, fold, settings, base, source, d16_settings, encoder, decoder, inner_train, source_id):
         self.settings = settings

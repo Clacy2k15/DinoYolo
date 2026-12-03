@@ -1,3 +1,4 @@
+# 離線推論引擎，負責權重驗證、裝置選擇，以及 D24 的兩階段判決。
 """Offline, batch-one inference using the frozen D24 decision paths."""
 
 from datetime import datetime
@@ -16,6 +17,7 @@ from .numeric_heads import load_heads, softmax
 from .schemas import DefectItem, InferenceConfig, InferenceResult, TimingBreakdown
 
 
+# 列出可選折別時只檢查權重包結構，完整雜湊等到載入模型時才核對。
 def list_available_folds(weights_dir: str | Path = "weights/deploy") -> list[dict]:
     folds = []
     for fold in range(1, 6):
@@ -47,6 +49,7 @@ def get_device_info() -> dict:
 
 
 class DinoyoloEngine:
+    # 先驗證折別和共用編碼器，再選擇裝置、建立模型並視設定暖機。
     def __init__(self, weights_dir: str | Path = "weights/deploy", fold: int = 4,
                  device: str = "auto", warmup: bool = True):
         if fold not in range(1, 6) or device not in ("auto", "cuda", "cpu"):
@@ -81,6 +84,7 @@ class DinoyoloEngine:
         return dict(stage1_thresholds=dict(self._card["stage1_thresholds"]),
                     routes=list(self._card["routes"]), policies=list(self._card["policies"]))
 
+    # 鎖定同一個引擎的推論入口，避免推論與關閉模型同時操作。
     def infer_image(self, image_source: str | Path | np.ndarray, config: InferenceConfig, *,
                     relative_path: Optional[str] = None) -> tuple[InferenceResult, Optional[np.ndarray]]:
         with self._lock:
@@ -88,6 +92,7 @@ class DinoyoloEngine:
                 raise RuntimeError("Inference engine is closed")
             return self._infer(image_source, config, relative_path, None)
 
+    # 先用選定操作點做影像級 OK／NG 判決，NG 才進入第二階段。
     def _infer(self, source, config, relative, name, *, force_ng=False):
         rt = self._runtime
         if config.fold != self.fold or config.device not in ("auto", self.device):
@@ -140,6 +145,7 @@ class DinoyoloEngine:
         timings.total_infer_ms = timings.stage1_ms + timings.stage2_total_ms
         return result, heat
 
+    # 使用 B1 或 E2 的凍結操作點合併候選，精修路線再更新遮罩並套用保護規則。
     @staticmethod
     def _stage2(rt, rgb, tokens, heat, config, result):
         timings = result.timings
@@ -185,6 +191,7 @@ class DinoyoloEngine:
                     torch.cuda.empty_cache()
 
 
+# 結合 YOLO 與 ROI 分類機率，將瑕疵框、遮罩面積及投票數整理成輸出欄位。
 def _defects(scene, pred, beta, names, total_members):
     if not len(pred["scores"]):
         return []

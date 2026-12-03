@@ -1,3 +1,4 @@
+# Windows 啟動器用此模組檢查虛擬環境，並在需要時準備預設權重。
 """Check the inference environment and prepare default weights for the GUI."""
 
 import argparse
@@ -8,6 +9,7 @@ import sys
 from .fetch_weights import ENCODER, REPO, TAG, fetch
 
 
+# 以 Python 版本、Dinomaly2 檔案與已安裝的套件版本判斷是否需重新安裝。
 def environment_ready(root: Path) -> bool:
     if sys.version_info[:2] != (3, 12):
         return False
@@ -27,6 +29,7 @@ def environment_ready(root: Path) -> bool:
         return False
 
 
+# 共用編碼器與任一可用折別齊備時即可啟動。首次安裝預設取得 F4。
 def prepare_weights(weights: Path) -> None:
     from .engine import list_available_folds
 

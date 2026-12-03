@@ -1,3 +1,4 @@
+# 從 GitHub Release 取得共用編碼器和所選折別，核對內容後安裝。
 """Download and verify offline Dinoyolo weights from GitHub Releases."""
 
 import argparse
@@ -36,6 +37,7 @@ def sha256(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
+# 核對折別、路線、操作點及必要檔案，載入模型時也會逐檔比對 SHA-256。
 def verify_bundle(directory, fold, *, hashes=True):
     card = read_json(directory / MANIFEST)
     if card["version"] != 1 or card["fold"] != fold:
@@ -54,6 +56,7 @@ def verify_bundle(directory, fold, *, hashes=True):
     return card
 
 
+# 串流寫入暫存檔。暫時性的網路失敗會重試，權限或檔案不存在的錯誤直接回報。
 def download(url, path, *, retries=3):
     headers = {"User-Agent": "DinoYolo-release-fetch/1"}
     for attempt in range(retries):
@@ -70,6 +73,7 @@ def download(url, path, *, retries=3):
             time.sleep(2 ** attempt)
 
 
+# 只解出清單明列的檔案，並拒絕重複的或非預期的 ZIP 項目。
 def extract_bundle(zip_path, directory):
     with zipfile.ZipFile(zip_path) as archive:
         allowed = FILES | {MANIFEST}
@@ -81,6 +85,7 @@ def extract_bundle(zip_path, directory):
                 shutil.copyfileobj(source, out, length=1024 * 1024)
 
 
+# 先核對已安裝的編碼器和折別。新權重驗證完成後，才移到正式部署目錄。
 def fetch(weights, folds, repo, tag, *, deploy=None):
     if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo) or not re.fullmatch(r"[\w.-]+", tag):
         raise ValueError("Expected an owner/repo and a simple Release tag")

@@ -1,3 +1,4 @@
+# D15 的產品路由 YOLO 分割，及以凍結的 DINOv3 特徵進行 ROI 分類。
 """Product-routed YOLO26 segmentation and frozen DINOv3 ROI classification."""
 
 import copy
@@ -73,6 +74,7 @@ def empty(shape, width=0, *, device='cuda'):
                 class_probs=np.empty((0, width), dtype=np.float32))
 
 
+# 取得候選分數、框與遮罩係數，供解碼及後處理使用。
 @torch.inference_mode()
 def raw_candidates(model, image, product, table):
     model.eval()
@@ -104,6 +106,7 @@ def decode(raw, prototype, shape, classes, mode, floor=.001, *, size=SIZE):
                 boxes=native[select].cpu().numpy(), masks=masks[select], class_probs=probabilities.cpu().numpy())
 
 
+# 依候選框擷取對齊的局部區域，供 DINOv3 ROI 分類。
 def crop_roi(rgb, mask, box):
     x0, y0, x1, y1 = box
     side = max(96, int(math.ceil(1.5*max(x1-x0, y1-y0))))
@@ -119,6 +122,7 @@ def crop_roi(rgb, mask, box):
         guide.astype(np.float32), (14,14), interpolation=cv2.INTER_AREA).reshape(-1)
 
 
+# 重用編碼器萃取瑕疵區域特徵，再交給對應的分類頭。
 class Roi:
     def __init__(self, encoder, config, *, tables=None):
         self.encoder, self.config, self.models = encoder, config, {}

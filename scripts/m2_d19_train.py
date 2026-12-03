@@ -1,3 +1,4 @@
+# 訓練與續跑 D19 前景分割模型，維持斷點和訓練預算一致。
 """Train and resume D19 with explicit paths, state and D5-sized optimizer groups."""
 
 import math
@@ -28,6 +29,7 @@ def tensor_save(path, value):
     return common.sha(path)
 
 
+# 接續時還原訓練狀態，保留先前的更新位置和歷史紀錄。
 def resume(target, context, steps):
     paths = list(target.glob('recovery_?.json'))
     manifests = []
@@ -51,6 +53,7 @@ def resume(target, context, steps):
     return None
 
 
+# 依更新步與排程位置計算學習率倍率。
 def lr_factor(settings, epoch, images_done, rows, steps):
     progress = epoch + images_done / rows
     final = settings['lrf']
@@ -59,6 +62,7 @@ def lr_factor(settings, epoch, images_done, rows, steps):
     return factor * max(progress / warmup, 1 / (warmup * steps)) if progress < warmup else factor
 
 
+# 依指定資料流更新模型，定期保存可續跑的狀態。
 def train(settings, output, rows, source, factory, assess, device, source_sha, stopped, heartbeat, *,
           job=None, dataset=SegData, configure_loss=None, selection_rank=None):
     target = output / (job if job is not None else 'F2/D19_L1_s1')

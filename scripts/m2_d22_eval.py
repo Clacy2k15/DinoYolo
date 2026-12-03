@@ -1,3 +1,4 @@
+# D22 的固定偵測回放、幾何消融及遮罩精修套用。
 """D22 geometry-only ablations, fixed detections and refiner application."""
 
 from itertools import product
@@ -30,6 +31,7 @@ def stem_of(route):
     return route.split('_')[0]
 
 
+# 依路線名稱找出對應的凍結分割成員。
 def members(cfg, stem):
     return cfg['routes'][f'{stem}_Ref']
 
@@ -150,6 +152,7 @@ def shape_key(option):
     return '/'.join(str(option[k]) for k in ('aggregation', 'tau_mask', 'alpha', 'tau_ref'))
 
 
+# 從配對結果整理遮罩形狀的比較數值。
 def pair_values(before, after, truth):
     early, _ = pair_geometry(before, truth[1])
     late, _ = pair_geometry(after, truth[1])
@@ -256,6 +259,7 @@ def lock(rows, options, cap):
     return result
 
 
+# 以已鎖定的路線回放外折並記錄遮罩變化。
 @torch.inference_mode()
 def outer_row(models, row, scales, visual, fits, anchors, model, selected):
     truth, score, scene = load_scene(models, row, scales, visual)

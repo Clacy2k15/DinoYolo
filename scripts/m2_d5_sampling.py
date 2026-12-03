@@ -1,3 +1,4 @@
+# 折別內均衡抽樣、順序保存與斷點後的樣本重播。
 """Fold-sized balanced streams; durable permutation and tail-group replay."""
 import copy
 import math
@@ -5,6 +6,7 @@ import numpy as np
 from collections import Counter
 from m2_d5_common import *
 
+# 保存依折別與訓練進度建立的抽樣資料流。
 class Stream:
     def __init__(self,data,state=None,*,seed=YOLO_SEED):
         self.seed=seed
@@ -39,6 +41,7 @@ def prepare():
     value=dict(seed=YOLO_SEED,repeat=1,fold=CV_FOLD,teacher_seed=TEACHER_SEED,version='balanced_stream_dynamic_tail_v1',train_ids_hash=ids_hash(data),images_per_cycle=n,updates_per_cycle=len(sizes),sizes=sizes,cycles=cycles)
     dump(path,value);return value
 
+# 核對已保存的抽樣狀態，接續既定的排列與位置。
 def resume_state(cycle,cursor):
     manifest=prepare();data=split(1,CV_FOLD,'inner_train')
     if cycle==len(manifest['cycles']):return manifest['cycles'][-1]['end']

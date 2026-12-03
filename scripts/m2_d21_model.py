@@ -1,3 +1,4 @@
+# D21 的凍結候選、原圖幾何、局部放大救援與批次翻轉推論。
 """Frozen per-image candidates, native geometry, residual zoom and batched flip."""
 
 import hashlib
@@ -32,6 +33,7 @@ def suppress(masks, scores, cutoff):
     return keep
 
 
+# 將候選遮罩和座標從分支視角映回原圖。
 def project(pixels, fallback, shape, threshold, window=None):
     h, w = shape
     if window is not None:
@@ -100,6 +102,7 @@ def batched_b0(model, batch, product, device):
     return values.float(), raw['proto'].float()
 
 
+# 在同一張影像內共用路由、視角、候選群和 ROI 分數。
 class Scene:
     capture_groups = False
 
@@ -252,6 +255,7 @@ def select_candidates(value, indexes, score):
     return {key: item[indexes] for key, item in value.items() if key != 'feature'} | {'scores': score[indexes]}
 
 
+# 依固定操作點處理候選，將可用的基本偵測及救援資訊回傳。
 def scored(scene, members, point, fit=None, group=None):
     gamma = point.get('gamma', 0.)
     pred = scene.candidates(members, point, physical=gamma > 0.)

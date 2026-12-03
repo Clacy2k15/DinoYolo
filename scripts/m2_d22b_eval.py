@@ -1,3 +1,4 @@
+# D22b 的遮罩幾何、精修後保護規則，以及 D24 沿用的路線回放。
 """Stage A geometry, Stage B protection, and four frozen reference replays."""
 
 from dataclasses import dataclass
@@ -28,6 +29,7 @@ ROUTES = (*REF.values(), *D22, *V2)
 PROTECTIONS = tuple(product(('orig', 'refined', 'avg'), ('none', '0.85', 'anchor_tau_iom')))
 
 
+# 根據候選之間的重疊與分數計算應保留的索引。
 def protection_indices(masks, scores, point, iom):
     if iom == 'none':
         return np.arange(len(scores), dtype=int)
@@ -151,6 +153,7 @@ class SceneV2(Scene22):
             self.recomputed = True
         return result
 
+    # 在單張影像上共用精修候選的遮罩和分類資料。
     def prepare(self, model, base, point, names, option):
         key = (tuple(names), point['cluster_iou'], point['tau_mask'], tuple(base['cluster_id']), geometry_key(option))
         if key in self.prepared:
@@ -186,6 +189,7 @@ class SceneV2(Scene22):
         self.prepared[key] = data
         return data
 
+    # 套用精修後的重疊與分類保護規則，再形成最終候選。
     def protect(self, base, masks, point, cls, iom):
         indices = protection_indices(masks, base['scores'], point, iom)
         chosen = masks[indices]
@@ -198,6 +202,7 @@ class SceneV2(Scene22):
             pred['roi'] = class_probabilities(pred['roi'], np.asarray(refined), cls)
         return pred
 
+    # 以各分支的遮罩共識建構精修輸入，依設定選擇對稱增強。
     def masks_v2(self, model, base, point, names, option):
         if not option['alpha']:
             return self.mask_source(names, point, base, option)[0]

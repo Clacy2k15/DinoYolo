@@ -1,3 +1,4 @@
+# 重用凍結的 D5 分割幾何，將最終分類路由到對應產品。
 """Frozen D5 one-to-many geometry and product-routed final classification."""
 
 import copy
@@ -10,6 +11,7 @@ from torch.nn import functional as F
 from m2_d8_common import CFG, ROOT, sha
 
 
+# 以初始輸出為零的殘差分支微調特徵，起始行為等同原有分支。
 class Adapter(nn.Module):
     def __init__(self, channels, width):
         super().__init__()
@@ -71,6 +73,7 @@ class RoutedModel:
             self.criteria[count] = criterion
         self.cls_gain = base.hyp.cls
 
+    # 取得分割幾何和分類塔的特徵，供不同產品分類頭重用。
     @torch.no_grad()
     def frozen(self, images):
         saved = []
@@ -100,6 +103,7 @@ class RoutedModel:
             groups[int(product)].append(i)
         return groups.items()
 
+    # 依產品類別表及共享或專屬轉接設定，計算候選類別分數。
     def logits(self, towers, product, arm):
         if arm == 'full':
             heads = [(h[-1].weight, h[-1].bias) for h in self.head.cv3]
@@ -162,6 +166,7 @@ class RoutedModel:
         self.shared.load_state_dict(value['S'])
         self.private.load_state_dict(value['P'])
 
+    # 把路由後的分類結果接回原始分割候選。
     @torch.no_grad()
     def predict(self, batch, arms=('R',), confidence=.001, amp=True):
         y = self.yolo

@@ -1,3 +1,4 @@
+# D15 的凍結影像閘門、產品路由熱圖和可續作的本機快取。
 """Frozen D15 gate, routed heatmaps, and resumable local inner caches."""
 
 import copy
@@ -25,6 +26,7 @@ G1 = 'G1_A_d12head'
 META = dict(independent_test_read=False)
 
 
+# 以固定比例縮放及填補影像，保存能轉回原圖的座標資訊。
 def letterbox(rgb, maps=()):
     from m2_d5_yolo import geometry
 
@@ -67,6 +69,7 @@ def resize_mask(mask):
     return canvas
 
 
+# 重用全圖特徵產生產品預測與後續候選使用的異常圖。
 class Routing:
     def __init__(self, fold, config, source, encoder, decoder, development, tables):
         self.fold, self.cfg, self.encoder = fold, config, encoder
@@ -143,6 +146,7 @@ class Routing:
         return (raw / (raw + scale)).mean(axis=0, dtype=np.float32)
 
 
+# 依影像資訊整理可供內折訓練與校準使用的快取列。
 def staged_rows(routes, roles, source_sha, prepare_only=False):
     folder = HOT / f'F{routes.fold}/inner_maps'
     remote = OUT / f'F{routes.fold}/inner_maps'

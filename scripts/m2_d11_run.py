@@ -1,3 +1,4 @@
+# D11 影像級分類頭的訓練、批次大小為一的推論評估及成果彙整。
 """D11 image classifier training and batch-one evaluation on Colab."""
 
 import argparse
@@ -149,6 +150,7 @@ def local_copy(source, target):
     return target
 
 
+# 讀取影像、切分資訊及凍結權重前，先核對來源身分和雜湊。
 def verify_sources(project, data, roles, allow_missing_b):
     cfg_path = ROOT/'configs/stage1_repeat1_fold1_seed1.json'
     cfg = read(cfg_path)
@@ -209,6 +211,7 @@ def verify_sources(project, data, roles, allow_missing_b):
                      independent_test_read=False, seed=SEED)
 
 
+# 建立重用 DINO 特徵的影像分類頭，供訓練與凍結推論共用。
 def head_model(torch):
     nn = torch.nn
 
@@ -232,6 +235,7 @@ def vectors(features):
     return features[:, -1, 0, :], features[:, [3, 7], 5:, :]
 
 
+# 準備分類頭所需的特徵，避免在每個訓練步重複編碼原圖。
 def training_features(torch, stage1, encoder, cfg, project, data, fold, rows, output):
     index = project/'experiments/m2_d5/provenance/feature_index.json'
     if index.is_file():
@@ -456,6 +460,7 @@ def report(output, all_rows, summaries, b_complete):
     atomic(output/'outer_predictions.csv', lambda handle: handle.write(out.getvalue().encode()))
 
 
+# 依各折別執行來源準備、訓練、內折評估及外折回放。
 def run(args):
     import torch
     import stage1_model as stage1

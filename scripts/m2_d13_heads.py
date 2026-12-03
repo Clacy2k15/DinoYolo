@@ -1,3 +1,4 @@
+# D13 的產品辨識與依產品分配的影像級分類頭。
 """D13 product routing and product-conditioned image classifiers."""
 
 from copy import deepcopy
@@ -12,6 +13,7 @@ from m2_d12_run import checked_model, finish_model, load_state, save_state
 from stage1_model import restore_rng, rng_state, seed_all
 
 
+# 從影像的局部特徵取出供分類頭使用的彙整表示。
 class GuidedPool(nn.Module):
     def __init__(self, dropout):
         super().__init__()
@@ -28,6 +30,7 @@ class GuidedPool(nn.Module):
         return torch.cat((self.whole(cls.float()), top, guided), dim=1)
 
 
+# 依產品資訊產生對應的異常分類分數。
 class ProductHead(nn.Module):
     def __init__(self, routes, config):
         super().__init__()
@@ -45,6 +48,7 @@ class ProductHead(nn.Module):
         return self.logit(x + self.residual(x)).squeeze(1)
 
 
+# 讀取已完成且可重用的分類頭訓練成果。
 def load_finished(model, folder, expected):
     receipt = checked_model(folder)
     if not receipt or receipt['context'] != expected:

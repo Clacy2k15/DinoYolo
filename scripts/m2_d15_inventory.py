@@ -1,3 +1,4 @@
+# 盤點掛載的 Drive 中可讀的 D15 上游來源和復原資產。
 """Locate the approved, read-only D15 inputs in the mounted Colab session."""
 
 import json
@@ -19,6 +20,7 @@ def has(root, files):
     return {name: (root / name).stat().st_size if (root / name).is_file() else None for name in files}
 
 
+# 依來源是否齊備列出可用路徑，供後續唯讀取用。
 def inventory():
     assert os.path.ismount(DRIVE), 'Google Drive is not mounted'
     gpu = subprocess.check_output(['nvidia-smi', '--query-gpu=name,memory.total', '--format=csv,noheader'], text=True).strip()

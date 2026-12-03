@@ -1,3 +1,4 @@
+# D5 延用的資料切分、雜湊、訓練預算及檔案保存工具。
 """Shared provenance and file operations for the approved M0/M1/M2 experiment."""
 import csv
 import hashlib
@@ -67,6 +68,7 @@ def now():
 def read(path):
     return json.loads(Path(path).read_text(encoding='utf-8'))
 
+# 先寫入暫存檔，再替換正式檔案，降低中斷造成半份 JSON 的機會。
 def dump(path, value):
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -109,6 +111,7 @@ def event(stage, **kw):
         stream.write(json.dumps(record, ensure_ascii=False, allow_nan=False)+'\n')
     print(json.dumps(record, ensure_ascii=False, allow_nan=False), flush=True)
 
+# 完成張量檔案寫入後才發布斷點的正式路徑。
 def torch_save(path, value):
     import torch
     path = Path(path)
@@ -117,6 +120,7 @@ def torch_save(path, value):
     torch.save(value, temp)
     os.replace(temp, path)
 
+# 逐一核對來源鎖定清單中的檔案摘要。
 def assert_source_lock():
     lock = read(GLOBAL_OUT/'provenance/source_lock.json')
     for rel, expected in lock['hashes'].items():

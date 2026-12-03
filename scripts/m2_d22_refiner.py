@@ -1,3 +1,4 @@
+# D22 殘差 U-Net 與精修遮罩的 ROI 擷取和原圖還原。
 """D22 residual U-Net and aligned ROI input/output geometry."""
 
 from dataclasses import dataclass
@@ -26,6 +27,7 @@ class Residual(nn.Module):
         return F.silu(self.skip(x) + self.layers(x))
 
 
+# 在既有遮罩的局部範圍預測殘差，供精修輸出使用。
 class Refiner(nn.Module):
     def __init__(self, settings, input_channels=6):
         super().__init__()
@@ -104,6 +106,7 @@ def input_patch(rgb, b, a, prior, box, size):
     return np.concatenate(values)
 
 
+# 將局部精修遮罩放回對應的原圖位置。
 def restore(local, box, original, threshold):
     scaled = cv2.resize(local, (box.side, box.side), interpolation=cv2.INTER_LINEAR)
     source, dest = box.slices(original.shape)
@@ -171,6 +174,7 @@ def geometric(x, truth, name, rng):
     return np.ascontiguousarray(x), np.ascontiguousarray(truth)
 
 
+# 建立對齊的局部訓練樣本，對各輸入通道採用同一幾何。
 def training_patch(rgb, b, a, mask, name, settings, rng):
     prior = degrade(mask, rng)
     box = window(mask_box(prior >= float(prior.max()) * .5))

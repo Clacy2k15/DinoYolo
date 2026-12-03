@@ -1,3 +1,4 @@
+# 將雜湊鎖定的原始分類頭轉成可由 NumPy 載入的 JSON 和陣列。
 """Convert SHA-256-pinned, trusted original heads in their native sklearn environment."""
 
 import argparse
@@ -11,6 +12,7 @@ import numpy as np
 from .numeric_heads import NumericHead, SOURCE_NAMES
 
 
+# 逐一轉換支援的模型類型，保留推論所需的係數、類別順序與前處理參數。
 def convert(head, prefix, arrays, *, scaler=None):
     from sklearn import __version__
     from sklearn.compose import ColumnTransformer
@@ -66,6 +68,7 @@ def convert(head, prefix, arrays, *, scaler=None):
     return spec
 
 
+# 用原始模型和數值版比較預測結果，再輸出凍結的參數與驗證資料。
 def export(source: Path, output: Path, pins: dict) -> dict:
     arrays, specs, errors = {}, {}, {}
     offsets = {}

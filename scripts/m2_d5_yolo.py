@@ -1,3 +1,4 @@
+# D5 的 YOLO26 分割訓練、推論解碼和原圖座標評估。
 """Explicit paired YOLO26 segmentation loop and original-resolution evaluation."""
 import copy
 import gc
@@ -28,6 +29,7 @@ from m2_d5_product import predicted_product,products,restrict_scores
 CONFIDENCES=np.asarray([.001,.005,.01,.025]+[i/100 for i in range(5,100,5)]+[.975,.99],dtype=np.float64)
 
 
+# 以一對一規則比對瑕疵候選與真值遮罩。
 def matching(iou,gt_classes=None,pred_classes=None,threshold=.5):
     if not iou.size:
         return []
@@ -60,6 +62,7 @@ def original_truth(row):
     return ann,np.stack(masks) if masks else np.zeros((0,ann['height'],ann['width']),dtype=bool)
 
 
+# 將原始影像、框和遮罩轉成分割模型需要的資料欄位。
 class SegData(Dataset):
     def __init__(self,data,method,repeat,fold,role,epoch=0,probe=False):
         self.data=data;self.method=method;self.epoch=epoch;self.seed=YOLO_SEED;self.role=role;self.probe=probe
@@ -138,6 +141,7 @@ def to_device(batch):
     return {k:v.cuda(non_blocking=True) if isinstance(v,torch.Tensor) else v for k,v in batch.items()}
 
 
+# 依指定隨機種子和設定建立可載入凍結權重的模型。
 def build_model(seed,channels=3,initial=True):
     assert seed==YOLO_SEED and seed in (1,2,3)
     seed_all(seed)
@@ -243,6 +247,7 @@ def selection_key(item):
     return m['class_f1'],m['alr'],m['recall'],-m['fp'],-item['epoch'],m['confidence']
 
 
+# 在原圖尺度回放資料並統計偵測和分類表現。
 @torch.no_grad()
 def evaluate(model,data,method,repeat,fold,role,gate_scores=None,save_masks=None,selection_confidence=None,on_pause=None,on_budget=None):
     ds=SegData(data,method,repeat,fold,role)

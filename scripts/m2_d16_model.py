@@ -1,3 +1,4 @@
+# D16 的候選解碼、原圖遮罩轉換與 ROIv2 分類。
 """Read-only YOLO candidate decoding and the D16 ROI head."""
 
 import math
@@ -47,6 +48,7 @@ def mask_box(mask):
     return [x, y, x+w, y+h]
 
 
+# 把群組遮罩轉到原圖座標，讓框與遮罩使用一致的尺寸。
 def fused_native(groups, shape, table, votes, threshold=0., *, device='cuda'):
     height, width = shape
     scores, boxes, masks, classes, counts = [], [], [], [], []
@@ -69,6 +71,7 @@ def fused_native(groups, shape, table, votes, threshold=0., *, device='cuda'):
                 classes=np.asarray(table)[np.asarray(classes).argmax(axis=1)],votes=np.asarray(counts))
 
 
+# 依候選幾何建立 ROI 影像與對應資訊。
 def crops(rgb, mask, box, scales):
     x0, y0, x1, y1 = box
     height, width = rgb.shape[:2]
@@ -90,6 +93,7 @@ def crops(rgb, mask, box, scales):
     return values, geometry
 
 
+# 使用凍結編碼器的區域特徵和產品別分類表辨識瑕疵。
 class RoiV2(Roi):
     def __init__(self, encoder, base, settings, *, tables=None):
         super().__init__(encoder, base, tables=tables)

@@ -1,3 +1,4 @@
+# 把凍結的 D24 權重接到 Dinomaly2、YOLO 分割、ROI 分類和遮罩精修元件。
 """Load verified state dictionaries and reuse the D24 inference primitives."""
 
 from pathlib import Path
@@ -26,6 +27,7 @@ from m2_d8_model import RoutedModel
 import m2_d5_yolo as yolo
 
 
+# 共用 DINOv3 編碼器提供特徵，再由異常閘門和產品頭分別產生分數與產品路由。
 class Gate:
     def __init__(self, state, encoder_path, data, device, dtype, fusion, offsets):
         self.device, self.dtype = device, dtype
@@ -49,6 +51,7 @@ class Gate:
         pixels = self.preprocess(Image.fromarray(rgb))[None].to(self.device)
         return stage1.encode(self.encoder, pixels, self.cfg, self.dtype)
 
+    # FP16 模式下用 FP32 執行解碼器的注意力累加，避免異常圖溢位。
     def heat(self, model, features):
         # The decoder's linear attention accumulates over all tokens. These
         # reductions can overflow FP16 even when the encoded tokens are finite.
@@ -88,6 +91,7 @@ class TimedScene(SceneV2):
         return super().roi_values(masks, boxes)
 
 
+# 載入分類頭、三個 B0 分支、L1S 與 RefinerV2，保留權重包的設定和類別順序。
 class FrozenRuntime:
     def __init__(self, directory, encoder_path, data, heads, offsets, device, bf16):
         self.device = torch.device(device)
@@ -167,6 +171,7 @@ class FrozenRuntime:
         model = self.members[name]
         return model.decode(value) if name == "L1S" else routed_candidates(model, value, product)
 
+    # 將原始影像、特徵和熱圖交給單張影像的候選處理流程。
     def scene(self, rgb, tokens, heat, names):
         scene = TimedScene(self, np.ascontiguousarray(rgb[..., ::-1]), tokens, heat, self.scales, self.visual)
         if "L1S" in names:

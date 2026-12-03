@@ -1,3 +1,4 @@
+# 在 D16 啟動前核對並準備鎖定的開發資料和上游推論輸入。
 """Stage hash-locked Development and upstream inference inputs read-only."""
 
 from importlib.metadata import version
@@ -15,6 +16,7 @@ PROOF = OUT / 'provenance'
 META = dict(independent_test_read=False, optimizer_updates=0)
 
 
+# 根據指定摘要確認來源檔案，供後續準備階段使用。
 def verified(root, receipt, name, target=None):
     expected = receipt['files'][name]
     path = root / name

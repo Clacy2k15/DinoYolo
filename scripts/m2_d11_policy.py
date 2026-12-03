@@ -1,3 +1,4 @@
+# D11 的影像級分類器、校準分割與判決門檻。
 """Fold-local image classification and threshold selection for D11."""
 
 import numpy as np
@@ -34,6 +35,7 @@ def point(scores, labels, cap=None):
     return {'threshold': threshold, **confusion(labels, scores >= threshold)}
 
 
+# 在當前折別內整理每次訓練與驗證所需的索引。
 def partitions(rows, seed):
     # R1 F2/F3 have one image per group. Explicitly verify this before assignment.
     if len({r['group_id'] for r in rows}) != len(rows):
@@ -53,6 +55,7 @@ def partitions(rows, seed):
     return assignment
 
 
+# 在指定訓練列擬合分類器，供後續驗證分數使用。
 def fit(inputs, labels, balanced=False):
     from sklearn.linear_model import LogisticRegression
     from sklearn.preprocessing import StandardScaler
@@ -70,6 +73,7 @@ def score(inputs, model):
     return (np.asarray(inputs, dtype=np.float64)@model['coefficients'] + model['bias']).astype(np.float32)
 
 
+# 依驗證分數與真值選擇門檻，套用指定的操作點限制。
 def select(rows, features, legacy_threshold, seed):
     labels = np.array([r['status'] == 'NG' for r in rows])
     negatives = int((~labels).sum())

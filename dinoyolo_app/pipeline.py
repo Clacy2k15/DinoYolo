@@ -1,3 +1,4 @@
+# 掃描輸入路徑、逐張執行推論，並保存圖像和批次報表。
 """Schedule single-image inference and create batch outputs."""
 
 from datetime import datetime
@@ -19,6 +20,7 @@ if TYPE_CHECKING:
 IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".bmp", ".tif", ".tiff", ".webp", ".gif", ".jfif"}
 
 
+# 接受單檔或目錄，依副檔名、遞迴與排除規則整理輸入清單。
 def discover_images(input_path: str | Path, recursive: bool = False,
                     exclude_dirs: tuple[str, ...] = ("ground_truth",)) -> list[Path]:
     path = Path(input_path).expanduser()
@@ -44,6 +46,7 @@ def save_png(path, rgb):
     return str(path)
 
 
+# 根據推論設定儲存標註圖，選擇性寫出瑕疵遮罩和異常熱圖。
 def _render(output, relative, rgb, result, heat, config):
     start = time.perf_counter()
     result.annotated_image_path = save_png(
@@ -63,6 +66,7 @@ def _render(output, relative, rgb, result, heat, config):
     result.timings.render_save_ms = (time.perf_counter() - start) * 1000
 
 
+# 保留來源的相對路徑，避免子資料夾裡的同名影像覆寫成果。
 def run_batch(
     engine: "DinoyoloEngine",
     inputs: str | Path | list[Path],

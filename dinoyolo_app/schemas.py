@@ -1,3 +1,4 @@
+# GUI、CLI 和 Colab 共用的推論選項、逐張結果與批次摘要。
 from dataclasses import dataclass, field, asdict, fields
 from typing import Literal, Optional
 import numpy as np
@@ -7,6 +8,7 @@ PolicyName = Literal["max_class_f1", "d10_fp_cap"]
 Stage1CapName = Literal["main", "0.005", "0.01", "0.02"]
 OverlayMode = Literal["both", "bbox", "mask"]
 
+# 將兩階段耗時分開記錄。Stage 1 放行的影像沒有 Stage 2 耗時。
 @dataclass
 class TimingBreakdown:
     io_ms: float = 0.0                  # 影像讀檔與 RGB 轉換
@@ -25,6 +27,7 @@ class TimingBreakdown:
     def to_dict(self) -> dict:
         return asdict(self)
 
+# 瑕疵結果包含原圖座標、分數、分類、投票數與遮罩。
 @dataclass
 class DefectItem:
     defect_id: int                      # 1-based 瑕疵編號
@@ -45,6 +48,7 @@ class DefectItem:
     def to_dict(self) -> dict:
         return {f.name: getattr(self, f.name) for f in fields(self) if f.name != "mask"}
 
+# 集中保存折別、推論路線、操作點和輸出選項。
 @dataclass
 class InferenceConfig:
     fold: int = 4

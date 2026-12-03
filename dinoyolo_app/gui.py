@@ -1,3 +1,4 @@
+# Streamlit 桌面入口，讓使用者設定模型、提交影像及瀏覽檢測成果。
 """Streamlit Web GUI for Dinoyolo industrial defect detection (Stage 1 + Stage 2)."""
 
 from __future__ import annotations
@@ -62,6 +63,7 @@ def _safe_discover_images(target: Path, recursive: bool, exclude_ground_truth: b
         return []
 
 
+# 將目前的引擎保存在工作階段，讓同一設定的後續操作可重用模型。
 @st.cache_resource
 def _engine_holder() -> dict[str, Any]:
     """Process-wide single-slot holder so switching folds releases previous GPU VRAM."""
@@ -100,6 +102,7 @@ def _trigger_vram_only() -> None:
     st.session_state["dy_vram_released_notice"] = True
 
 
+# 區分完整停止 Streamlit 與僅釋放模型的操作。
 @st.dialog("關閉系統確認")
 def _shutdown_dialog() -> None:
     st.write("請選擇關閉方式：")
@@ -127,6 +130,7 @@ def _shutdown_dialog() -> None:
         st.rerun()
 
 
+# 折別、裝置或暖機設定等載入條件改變時，先釋放舊引擎再建立新引擎。
 def _load_cached_engine(
     weights_dir: str,
     fold: int,
@@ -154,6 +158,7 @@ def _load_cached_engine(
     return engine
 
 
+# 以同一個批次流程處理各種輸入，將檢測進度與輸出位置回傳給介面。
 def _execute_batch(
     *,
     inputs: Path | list[Path],
@@ -233,6 +238,7 @@ def _find_local_mvtec_samples() -> list[str]:
     return samples
 
 
+# 列出部署目錄缺少的折別，下載並驗證後重新載入側欄選項。
 def _render_fold_download(weights_dir: str, installed_folds: list[dict[str, Any]]) -> None:
     missing_folds = sorted(set(ALL_FOLDS) - {int(bundle["fold"]) for bundle in installed_folds})
     if not missing_folds:
@@ -255,6 +261,7 @@ def _render_fold_download(weights_dir: str, installed_folds: list[dict[str, Any]
                 st.rerun()
 
 
+# 集中處理側欄設定、三種影像輸入方式和共用的結果面板。
 def main() -> None:
     st.set_page_config(
         page_title="Dinoyolo 工業瑕疵檢測介面",

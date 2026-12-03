@@ -1,3 +1,4 @@
+# 為 D15 建立均衡樣本順序，並同步增強 RGB、框、遮罩與熱圖。
 """Balanced D15 draws and synchronized box, mask, RGB and heatmap augmentation."""
 
 from collections import Counter, defaultdict
@@ -53,6 +54,7 @@ def rgb_cache(development):
     return tiles, dimensions
 
 
+# 整理訓練抽樣時的排列，讓批次組成可重現。
 def sample_order(gate, rows, fold, epoch):
     rng = np.random.default_rng(np.random.SeedSequence([SEED, fold, epoch]))
     ng = [i for i, r in enumerate(rows) if r['status'] == 'NG']
@@ -117,6 +119,7 @@ def patch_position(rng, category, shape, rectangle):
     return int(rng.integers(left, max_x+1)), int(rng.integers(top, max_y+1))
 
 
+# 貼上瑕疵區域時同時更新影像與標註，維持幾何對齊。
 def paste(rng, recipient, shape, category, donor):
     rgb, heat, masks, classes = recipient
     source_rgb, source_heat, source_mask, label = donor
@@ -143,6 +146,7 @@ def paste(rng, recipient, shape, category, donor):
     return True
 
 
+# 把同一個空間變換用於影像和位置相關的標註。
 def spatial(rng, category, rgb, heat, masks):
     # Transform every spatial target with the same pixel coordinates.
     scale = float(rng.uniform(.85, 1.15))

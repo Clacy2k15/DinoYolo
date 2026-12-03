@@ -1,3 +1,4 @@
+# 以 P1 的產品預測路由瑕疵類別，並提供產品監督訓練工具。
 """Frozen P1 routing: true products only for supervised training, predictions at inference."""
 from functools import lru_cache
 import numpy as np
@@ -11,6 +12,7 @@ P1=CONTEXT_OUT/'product'
 @lru_cache(None)
 def products():return tuple(read(DATA/'classes.json')['products'])
 
+# 把每個瑕疵類別對應到所屬產品，供分類表與遮罩使用。
 @lru_cache(None)
 def class_product():
     lookup={name:i for i,name in enumerate(products())}
@@ -30,6 +32,7 @@ def predicted_product(role,image_id):return cached_predictions()[role][image_id]
 def allowed_mask(product_ids,device):
     return torch.as_tensor(class_product(),device=device)[None,:]==torch.as_tensor(product_ids,device=device)[:,None]
 
+# 把候選分數限制在預測產品的允許類別。
 def restrict_scores(prediction,product_ids):
     assert prediction.ndim==3 and prediction.shape[1]>=73
     assert len(product_ids)==len(prediction)
@@ -47,6 +50,7 @@ def load_head(device='cuda'):
     head=nn.Linear(768,len(products()));head.load_state_dict(value['state_dict'])
     return head.requires_grad_(False).eval().to(device)
 
+# 預先整理產品預測，後續依同一份來源回放路由。
 def prepare_cache():
     assert CV_FOLD in (2,3) and YOLO_SEED==0
     target=CONTEXT_OUT/'provenance/product_predictions.json'
