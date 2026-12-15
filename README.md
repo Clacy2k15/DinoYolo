@@ -1,71 +1,48 @@
-# DinoYolo
+# DinoYolo　｜　工業影像瑕疵檢測
 
-D24 的雙階段瑕疵檢測系統，提供 Windows 上的 Streamlit 圖形介面與 CLI。預設使用 F4、`E2_V2_Full`、`max_class_f1` 與 Stage 1 的 `main` 操作點。
+[**下載 Windows 一鍵版**](https://github.com/Clacy2k15/DinoYolo/releases/download/v2.0.0/DinoYolo-Windows.zip)　·　[版本與模型檔](https://github.com/Clacy2k15/DinoYolo/releases/tag/v2.0.0)
 
-## Windows 快速上手
+雙階段影像檢測工具。選擇單張或多張影像，檢查缺陷位置與類別，下載原尺寸遮罩、結果疊圖、異常熱圖、JSON 和 CSV。推論使用影像像素，不需要訓練資料、歷史輸出、檔名規則或產品標籤。
 
-1. [下載專案 ZIP](https://github.com/Clacy2k15/DinoYolo/archive/refs/heads/main.zip) 並解壓縮，或使用 `git clone https://github.com/Clacy2k15/DinoYolo.git`。
-2. 依下方「確認啟動環境」檢查 `uv` 或 Python 3.12，任一項可用即可。
-3. 雙擊 `run_gui.bat`。第一次會自動安裝套件並下載預設 F4 與共用編碼器，完成後開啟檢測介面。瀏覽器若未自動開啟，可用啟動視窗顯示的 Local URL。
+| 模型 | 適用情境 | 實作 |
+|---|---|---|
+| **D542 加速版** | 預設檢測 | 共用局部特徵、減少切片傳輸、提前結束不需要的編碼層、批次分類 |
+| **D452 R1 教師** | 原設計對照 | 完整 R1 教師的單圖移植，分別運算主視野與輔助視野，逐頭計算分類與不確定性 |
 
-### 確認啟動環境
+## Windows 10 / 11 x64
 
-從 Windows 開始選單搜尋並開啟 **PowerShell**。先輸入 `uv --version`。如果顯示版本（例如 `uv 0.10.7`），就可以雙擊 `run_gui.bat`。如果電腦缺少 Python 3.12，`uv` 預設會自動下載。
+1. 下載上方 **Windows 一鍵版**，完整解壓縮到可寫入的資料夾。不要在壓縮檔中直接執行。
+2. 雙擊 **run_gui.bat**，保留開啟的命令視窗。首次連網安裝獨立 Python 3.12、PyTorch、介面相依套件及共用模型，完成後會開啟本機瀏覽器。無須預裝 Python、Git、uv 或 CUDA Toolkit。
+3. 選取模型及圖片，按「開始檢測」。切換模型後請再按一次。離開前下載結果 ZIP，最後關閉命令視窗。瀏覽器未開啟時，請開啟視窗顯示的 127.0.0.1 網址。
 
-如果 PowerShell 找不到 `uv`，再輸入 `py -3.12 --version`。如果顯示 `Python 3.12.x`（例如 `Python 3.12.10`），就可以雙擊 `run_gui.bat`。如果找不到 `py`，或顯示 `No suitable Python runtime found`，請先安裝下列任一項。
+首次需要存取 GitHub、PyPI 與 PyTorch 下載站。建議保留至少 15 GB 磁碟空間及 16 GB 系統記憶體。模型約 1.57 GB，兩個模型只下載一份。環境與模型快取在使用者的 `%LOCALAPPDATA%\DinoYolo\v2`。若網路中斷，重新啟動即可。也可先從同一版 Release 下載 `DinoYolo-models.zip` 放在 run_gui.bat 旁，啟動器會驗證後解壓縮。
 
-- **安裝 uv**。在 PowerShell 執行 `winget install --id=astral-sh.uv -e`。如果找不到 `winget`，可使用官方頁面的 Windows 安裝方式。 [uv 安裝說明](https://docs.astral.sh/uv/getting-started/installation/)
-- **安裝 Python 3.12**。安裝官方 Python Install Manager 後，在新的 PowerShell 執行 `py install 3.12`。如果電腦原有的舊版 `py` 啟動器接管了指令，可改用 `pymanager install 3.12`。 [Python Windows 安裝說明](https://docs.python.org/3/using/windows.html#python-install-manager)
+### 運算裝置
 
-安裝後重新開啟 PowerShell，再執行對應的版本檢查。
+- 建議更新 NVIDIA 驅動程式。主要測試環境為 RTX 4070 12 GB、PyTorch 2.10.0 + CUDA 12.6。原生 BF16 裝置使用加速路徑。支援 CUDA 的 Turing 級裝置採用 FP32 相容路徑。
+- 無相容 NVIDIA GPU 時，自動選 CPU。CPU 推論可能每張耗時數分鐘。相容模式的精度、隨機取樣及輸出可能與原始 GPU 不同。顯存不足時，可雙擊 `run_cpu.bat` 重新啟動 CPU 模式。
+- 在其他電腦重新解壓縮並執行啟動器。請勿複製舊電腦的 Python 環境。公司網路或執行原則可能限制下載與啟動。若出現 DLL 載入錯誤，請檢查 Windows 更新與 Microsoft Visual C++ x64 執行階段。
 
-### 使用圖形介面
+## 判讀與匯出
 
-- 選擇「單張影像路徑」、「資料夾批次檢測」或「拖拉上傳影像」，再按該頁的開始檢測按鈕。
-- 在結果區查看標註圖、瑕疵明細與推論時間。多張影像可用「選擇檢視影像」下拉選單切換。
-- 預設會在 `outputs/` 內建立本次結果資料夾，保存標註圖和 `logs/` 下的 JSON、CSV 與日誌。「自動輸出與 Log 紀錄」提供實際路徑與下載按鈕。
+| 結果 | 含義 |
+|---|---|
+| OK | Stage 1 判定正常且 Rescue 未轉送 |
+| NG | Stage 2 輸出至少一個缺陷 |
+| REVIEW | 影像已轉送但沒有定位結果，請人工複查 |
 
-### 關閉 GUI
+Stage 1 的 OK / NG 獨立顯示。Rescue 只影響轉送，並不改寫原判定。熱圖依每張影像的相對強度著色，不能跨圖比較顏色。原圖座標以左上角為原點，框為左、上、右、下，右下界不含。輸入依原始像素方向轉 RGB，多頁影像讀取第一張。耗時排除讀取權重、解碼與匯出。結果 ZIP 包含原圖，請留意分享權限。
 
-- **完整關閉**。在側欄點「⏻ 關閉系統」，再點「關閉所有服務並結束程式」。啟動視窗會自動結束，瀏覽器分頁可手動關閉。
-- **從啟動視窗關閉**。切回雙擊 `run_gui.bat` 時開啟的命令提示字元視窗，按 `Ctrl+C`。若詢問是否終止批次工作，輸入 `Y` 並按 Enter。
-- **釋放 GPU 並保留服務**。在同一個對話框選「僅釋放 GPU（保留服務）」，即可釋放模型占用的 GPU 記憶體，之後可回到 GUI 繼續檢測。
+## 部署規格
 
-### D24 四條推論路線
+兩版使用固定第一組權重。教師採用 R1 主路徑、peak95 轉送、三分支定位投票及 24 頭分類。研究中的折外分數使用不同折的權重與運算批次，不能視為本固定組態的新圖表現。不同硬體與數值精度也可能影響分數及遮罩邊界。
 
-Stage 1 判為 NG 後，Stage 2 會依選定路線定位並分類瑕疵。四條路線的差異在於 YOLO 分割分支數，以及是否用 RefinerV2 精修遮罩。
-
-| 路線 | YOLO 分割分支 | 遮罩處理 |
-| --- | --- | --- |
-| `E2_V2_Full`（預設） | 4 個 | RefinerV2 精修，搭配推論時對稱增強（SymTTA） |
-| `B1_V2_Refiner` | 3 個 | RefinerV2 精修 |
-| `E2_AB_Ref` | 4 個 | 直接使用共識遮罩，作為 E2 基準 |
-| `B1_AB_Ref` | 3 個 | 直接使用共識遮罩，作為 B1 基準 |
-
-每折權重包都支援四條路線。安裝預設 F4 後，就能在 GUI 側欄的「推論路線」直接切換。
-
-### 權重與硬體
-
-權重從 GitHub Release 下載並逐檔核對 SHA-256。首次下載 F4 與共用編碼器約需 1.2 GB。需要其他折別時，在側欄展開「下載折別」，勾選並按「下載選取的折別」。下載完成後可在「模型折別」選用。已安裝的環境和可用折別可離線重用。 [權重 Release](https://github.com/Clacy2k15/DinoYolo/releases/tag/weights-d24-v1)
-
-安裝腳本依 NVIDIA GPU 的偵測結果選擇 PyTorch。可傳入 `-Device cpu` 安裝 CPU 版，或用 `-Device cuda` 要求 CUDA 可用。介面預設自動選擇運算裝置，也可於側欄手動選擇。
-
-推論會在支援 BF16 的 CUDA GPU 上使用 BF16。在其他 CUDA GPU 上採用 FP16，Arm A/B 解碼器使用 FP32 避免注意力累加溢位。CPU 使用 FP32。
-
-## 使用 CLI
+程式與模型分開發布。`assets.py` 核對模型 ZIP 及逐檔 SHA-256。命令列在相依套件就緒後可執行以下指令，輸出資料夾須尚未存在。
 
 ```powershell
-.\.venv-infer\Scripts\python.exe -m dinoyolo_app.cli "C:\images\example.png"
-.\.venv-infer\Scripts\python.exe -m dinoyolo_app.cli "C:\images\bottle" --recursive --save-masks --save-heatmap
-.\.venv-infer\Scripts\python.exe -m dinoyolo_app.cli --list-folds
+python assets.py
+python studio.py --model D542 --input samples --out outputs/fast
+python studio.py --model D452 --input samples --out outputs/teacher
 ```
 
-資料夾檢測保留原始子路徑。遞迴掃描預設略過 `ground_truth`。輸出包括標註圖、JSON、兩份 CSV 和文字日誌。瑕疵純遮罩與異常熱圖可選存。使用 `--help` 查看全部推論與輸出選項。
-
-Stage 1 從影像像素決定 OK 或 NG。NG 送到 Stage 2，由 P1 辨識產品，並輸出瑕疵類別、原圖座標、遮罩、定位及分類信心度。日誌記錄 Stage 1 的編碼與閘門耗時，以及 Stage 2 的五段耗時。
-
-## 模型與依賴
-
-- DINOv3 使用 Meta 的 DINOv3 License。參見 [DINOv3-LICENSE.md](DINOv3-LICENSE.md)。
-- Dinomaly2 固定至 D24 使用的版本，由安裝腳本自 GitHub 取得。
-- YOLO26-Seg 透過 Ultralytics 套件執行。
+DINOv3 使用 Meta 的 [DINOv3 License](DINOv3-LICENSE.md)。YOLO 分割透過 [Ultralytics](https://github.com/ultralytics/ultralytics) 執行。未附訓練集、測試集或使用者影像。

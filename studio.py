@@ -1,0 +1,139 @@
+"""Shared single-model runner used by Windows and Colab."""
+from pathlib import Path
+from contextlib import contextmanager
+import argparse
+import csv
+import gc
+import json
+import os
+import time
+import cv2
+import numpy as np
+import torch
+from PIL import Image
+from device import DEVICE, MODEL_DIR, gpu, native
+from dinoyolo_candidates import decode
+
+EXT = {".png",".jpg",".jpeg",".tif",".tiff",".bmp",".webp"}
+MODELS = {"D542":"D542 · 加速版", "D452":"D452 · R1 教師"}
+
+def collect(path,recursive=True):
+    path = Path(path)
+    if path.is_file() and path.suffix.lower() in EXT:
+        return [path]
+    if not path.is_dir():
+        raise ValueError("找不到影像或資料夾")
+    excluded={"ground_truth","masks","annotations","binary_masks","gt_masks",".ipynb_checkpoints"}
+    paths = path.rglob("*") if recursive else path.iterdir()
+    return sorted(p for p in paths if p.is_file() and p.suffix.lower() in EXT
+                  and not excluded.intersection(s.lower() for s in p.relative_to(path).parts[:-1]))
+
+@contextmanager
+def load_model(version):
+    if version=="D542":
+        from d542.engine import Engine
+    elif version=="D452":
+        from d452.engine import Engine
+    else:
+        raise ValueError("Unknown model")
+    torch.manual_seed(20261212)
+    torch.set_num_threads(3 if gpu else min(6,os.cpu_count() or 2))
+    cv2.setNumThreads(1)
+    with Engine(MODEL_DIR) as engine:
+        yield engine
+    del engine
+    gc.collect()
+    if gpu:
+        torch.cuda.empty_cache()
+
+def tick():
+    if gpu:
+        torch.cuda.synchronize()
+    return time.perf_counter()*1000
+
+def analyze(engine,path,folder,source):
+    with Image.open(path) as im:
+        if im.width*im.height > 40000000:
+            raise ValueError("單張影像超過 4,000 萬像素")
+        rgb=im.convert("RGB")
+    times={}
+    heat=[]
+    def trace(name,items):
+        if name=="gate":
+            times["gate"]=tick()
+    start=tick()
+    pred=engine.predict(rgb,observe=trace,on_heat=heat.append)
+    end=tick()
+    gate=pred["decision"]
+    review="NG" if pred["items"] else ("REVIEW" if gate["forward"] else "OK")
+    route="NG" if gate["stage1_ng"] else ("Rescue" if gate["forward"] else "OK")
+    canvas=np.array(rgb)
+    thick=max(1,round(min(rgb.size)/390))
+    folder.mkdir(parents=True)
+    rgb.save(folder/"input.png")
+    normalized=cv2.normalize(heat[0],None,0,255,cv2.NORM_MINMAX,dtype=cv2.CV_8U)
+    colors=cv2.applyColorMap(cv2.resize(normalized,rgb.size),cv2.COLORMAP_TURBO)[:,:,::-1]
+    Image.fromarray(cv2.addWeighted(canvas,.45,colors,.55,0)).save(folder/"heat.png")
+    items=[]
+    for i,item in enumerate(pred["items"],1):
+        mask=decode(item["png"],rgb.size[::-1])
+        filename=f"mask_{i:03d}.png"
+        Image.fromarray(mask.astype(np.uint8)*255).save(folder/filename)
+        x,y,r,b=item["png"][:4]
+        color=[(255,84,61),(32,212,180),(255,192,40),(82,149,255)][(i-1)%4]
+        canvas[mask]=canvas[mask]*.57+np.array(color)*.43
+        cv2.rectangle(canvas,(x,y),(r-1,b-1),color,thick)
+        text=f"{i}  "+item['name'].split('/')[-1]
+        scale=max(.38,min(1.3,min(rgb.size)/1250))
+        (tw,th),baseline=cv2.getTextSize(text,cv2.FONT_HERSHEY_SIMPLEX,scale,thick)
+        left=max(0,min(x,rgb.width-tw-10))
+        top=max(0,y-th-baseline-10)
+        cv2.rectangle(canvas,(left,top),(left+tw+9,top+th+baseline+8),color,-1)
+        cv2.putText(canvas,text,(left+4,top+th+3),cv2.FONT_HERSHEY_SIMPLEX,scale,(13,24,37),thick,cv2.LINE_AA)
+        items.append(dict(label=item["label"],name=item["name"],box=[x,y,r,b],
+                          pixels=int(mask.sum()),mask=filename))
+    Image.fromarray(canvas).save(folder/"overlay.png")
+    result=dict(model=pred["model"],source=source,size=list(rgb.size),folds=pred["folds"],
+                device=str(DEVICE),status=review,route=route,decision=gate,items=items,
+                stage1_ms=round(times["gate"]-start,2),stage2_ms=round(end-times["gate"],2) if gate["forward"] else 0,
+                total_ms=round(end-start,2))
+    (folder/"result.json").write_text(json.dumps(result,ensure_ascii=False,allow_nan=False,indent=2),encoding="utf8")
+    return result
+
+def run_batch(engine,inputs,out,progress=None):
+    """inputs consists of (path, display name) pairs. Filenames never affect inference."""
+    if not inputs:
+        raise ValueError("找不到可檢測的影像")
+    out=Path(out)
+    out.mkdir(parents=True,exist_ok=False)
+    results=[]
+    with (out/"summary.csv").open("w",encoding="utf-8-sig",newline="") as stream:
+        w=csv.writer(stream)
+        w.writerow(["index","source","model","status","route","count","labels","stage1_ms","stage2_ms","total_ms"])
+        for i,(path,source) in enumerate(inputs,1):
+            if progress:
+                progress(i,len(inputs),source)
+            else:
+                print(f"[{i}/{len(inputs)}] {source}",flush=True)
+            row=analyze(engine,path,out/f"{i:04d}",source)
+            results.append(row)
+            safe="'"+source if source.lstrip().startswith(("=","+","-","@")) else source
+            w.writerow([i,safe,row["model"],row["status"],row["route"],len(row["items"]),
+                        " | ".join(v["name"] for v in row["items"]),row["stage1_ms"],row["stage2_ms"],row["total_ms"]])
+            stream.flush()
+    (out/"summary.json").write_text(json.dumps(results,ensure_ascii=False,indent=2),encoding="utf8")
+    return results
+
+if __name__=="__main__":
+    parser=argparse.ArgumentParser()
+    parser.add_argument("--model",choices=list(MODELS),default="D542")
+    parser.add_argument("--input",type=Path,required=True)
+    parser.add_argument("--out",type=Path,required=True)
+    parser.add_argument("--flat",action="store_true")
+    a=parser.parse_args()
+    paths=collect(a.input,not a.flat)
+    if not paths:parser.error("No supported input images")
+    print(a.model,DEVICE,len(paths),"images",flush=True)
+    with load_model(a.model) as model:
+        results=run_batch(model,[(p,p.name if a.input.is_file() else str(p.relative_to(a.input))) for p in paths],a.out)
+    print("Completed",len(results),flush=True)

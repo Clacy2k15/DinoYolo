@@ -1,0 +1,65 @@
+"""One resident inference pipeline, with no access to split tables or prior outputs."""
+from dataclasses import asdict
+from pathlib import Path
+import torch
+from .gate import Gate, route, load_encoder
+from .detector import Detector
+from .anchors import Anchors
+from .window_search import WindowSearch
+from .teacher_chain import TeacherChain
+from .teacher_tail import TeacherTail
+
+
+class Engine:
+    def __init__(self, root, fold=1):
+        root = Path(root)
+        self.fold = fold
+        encoder = load_encoder(root)
+        self.gate = Gate(root, fold, encoder)
+        self.detector = Detector(root, fold, encoder)
+        self.chain = TeacherChain(root, fold, self.gate)
+        self.anchors = Anchors(root, fold, self.chain.views)
+        self.windows = WindowSearch(root, fold)
+        self.tail = TeacherTail(root, fold, self.chain)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        self.tail.close()
+
+    @torch.inference_mode()
+    def predict(self, image, *, folds=None, observe=None, on_heat=None):
+        if image.mode != "RGB":
+            image = image.convert("RGB")
+        score,tokens,heat = self.gate.classify(image)
+        decision = route(score,self.gate.threshold,lambda:self.gate.rescue(tokens))
+        if on_heat is not None:
+            on_heat(heat)
+        if observe:
+            observe("gate", [])
+        plan = (self.fold,)*4 if folds is None else tuple(folds)
+        result = dict(model="D452",folds=list(plan),decision=asdict(decision),items=[])
+        if decision.forward:
+            raw,extra = None,None
+            if decision.stage1_ng:
+                raw,scene,base = self.detector.detect_scene(image,tokens,heat)
+                extra = self.windows.predict(scene,base,raw[0],score)
+                del scene,base
+            if observe:
+                observe("detector", [] if raw is None else raw[0])
+                observe("windows", [] if extra is None else [extra])
+
+            def source(field):
+                anchors = self.anchors.build(image,raw,field,extra) if raw is not None else []
+                if observe:
+                    observe("anchors", anchors)
+                return anchors
+
+            region = self.chain.from_anchors(image,source,score,tokens)
+            if observe:
+                observe("regions", region.items)
+            _,_,final = self.tail.predict(image,region,score-self.gate.threshold,plan)
+            result["items"] = [dict(label=v.label,name=self.detector.labels[v.label],png=list(v.png)) for v in final]
+        result["has_instances"] = bool(result["items"])
+        return result

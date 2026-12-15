@@ -1,12 +1,11 @@
 __pycache__/
 .pytest_cache/
 .venv*/
-weights/
+models/
 outputs/
-vendor/
-artifacts/
-datasets/
-*.pkl
+*.zip
 *.pt
 *.pth
-.dinoyolo-setup.lock
+*.npz
+*.pyc
+.env
