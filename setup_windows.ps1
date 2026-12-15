@@ -85,6 +85,8 @@ try {
             }
             # Download and verify models concurrently with PyTorch installation.
             $assetProc = Start-Process -FilePath $py -ArgumentList @('-I','-B','assets.py') -WorkingDirectory $PSScriptRoot -RedirectStandardOutput $assetLog -RedirectStandardError $assetErr -NoNewWindow -PassThru
+            # Reading Handle immediately preserves ExitCode in Windows PowerShell 5.1.
+            $null = $assetProc.Handle
             Invoke-DinoCommand $uv @('pip','install','--python',$py,'--index-url',"https://download.pytorch.org/whl/$channel",'torch==2.10.0','torchvision==0.25.0')
             Invoke-DinoCommand $uv @('pip','install','--python',$py,'-r',$req)
             Invoke-DinoCommand $uv @('pip','install','--python',$py,'--no-deps','ultralytics==8.4.210')
@@ -97,8 +99,8 @@ try {
         if ($assetProc) {
             if (-not $assetProc.HasExited) {
                 Write-Host '  Waiting for background model download to finish...'
-                $assetProc.WaitForExit()
             }
+            $assetProc.WaitForExit()
             if (Test-Path -LiteralPath $assetLog) {
                 $out = Get-Content -LiteralPath $assetLog -Raw -ErrorAction SilentlyContinue
                 if ($out) { Write-Host ($out -replace "`r[^`n]*`r", "`r").Trim() }
