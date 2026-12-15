@@ -1,7 +1,11 @@
 [CmdletBinding()]
 param([switch]$PrepareOnly,[switch]$Cpu,[switch]$NoBrowser,
-      [string]$CacheRoot=(Join-Path $PSScriptRoot 'DinoYolo-models'))
+      [string]$CacheRoot)
 $ErrorActionPreference = 'Stop'
+# Windows PowerShell 5.1 may not set PSScriptRoot until after parameter binding.
+if ([string]::IsNullOrWhiteSpace($CacheRoot)) {
+    $CacheRoot = Join-Path -Path $PSScriptRoot -ChildPath 'DinoYolo-models'
+}
 Set-Location -LiteralPath $PSScriptRoot
 if (-not [Environment]::Is64BitOperatingSystem) {throw 'Windows x64 required'}
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12

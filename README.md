@@ -1,6 +1,8 @@
 # DinoYolo　｜　工業影像瑕疵檢測
 
-[**下載 Windows 一鍵版**](https://github.com/Clacy2k15/DinoYolo/releases/download/v2.1.0/DinoYolo-Windows.zip)　·　[更新說明](https://github.com/Clacy2k15/DinoYolo/releases/tag/v2.1.0)　·　[共用模型 ZIP](https://github.com/Clacy2k15/DinoYolo/releases/download/v2.0.0/DinoYolo-models.zip)
+[**下載 Windows 一鍵版**](https://github.com/Clacy2k15/DinoYolo/releases/download/v2.1.1/DinoYolo-Windows.zip)　·　[更新說明](https://github.com/Clacy2k15/DinoYolo/releases/tag/v2.1.1)　·　[共用模型 ZIP](https://github.com/Clacy2k15/DinoYolo/releases/download/v2.0.0/DinoYolo-models.zip)
+
+若 v2.1.0 一啟動就顯示 `Join-Path` 的 `Path` 是空字串，請用 v2.1.1 壓縮檔中的 `setup_windows.ps1` 取代同名檔案，再雙擊 `run_gui.bat`。已建立的環境與模型快取可以保留。
 
 在本機檢測一張或整批產品影像。輸入可用上傳、拖放、圖片路徑或資料夾路徑，模型只使用影像像素判斷缺陷。介面提供兩種推論方式。
 
