@@ -94,7 +94,7 @@ class SceneModels:
         self.net.eval().requires_grad_(False).to(DEVICE,memory_format=torch.channels_last)
         self.bank = [x.float().to(DEVICE) for x in pack["bank"]]
         self.coefs = [x.float().to(DEVICE) for x in pack["coefs"]]
-        self.mean, self.scale, self.shape = [x.to(DEVICE) for x in pack["shape"]]
+        self.mean, self.scale, self.shape = [x.float().to(DEVICE) for x in pack["shape"]]
         self.transform = transforms.Compose([
             transforms.Resize((784,784)),transforms.ToTensor(),
             transforms.Normalize(manifest["mean"],manifest["std"])])

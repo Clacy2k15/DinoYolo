@@ -10,7 +10,7 @@ import numpy as np
 
 
 def encode(params,x,g,context):
-    mu,mean,std,center,scale,weight=[params[k].numpy() for k in ("mu","mean","std","center","scale","weight")]
+    mu,mean,std,center,scale,weight=[params[k].float().numpy() for k in ("mu","mean","std","center","scale","weight")]
     v=x-mu
     v/=np.linalg.norm(v,axis=2,keepdims=True).clip(min=1.e-6)
     v=(v*weight[None,:,None]).reshape(len(x),-1)
