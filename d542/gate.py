@@ -170,11 +170,13 @@ class Gate:
         self.rescue.to(memory_format=torch.channels_last)
 
     @torch.inference_mode()
-    def classify(self, image):
+    def classify(self, image, *, mark=None):
         x = self.transform(image.convert("RGB"))[None].to(DEVICE)
         with autocast_context():
             layers = self.encoder._get_intermediate_layers_not_chunked(x, self.layers)
         tokens = torch.stack([v.to(FAST_DTYPE) for v in layers], dim=1)
+        if mark:
+            mark("encoder")
         heat = self.decoder(tokens).cpu().numpy()
         top = np.partition(heat.ravel(), -2008)[-2008:].mean(dtype=np.float32)
         z = np.array([[top, self.head(tokens)]], dtype=np.float32)

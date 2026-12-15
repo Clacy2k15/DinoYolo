@@ -1,5 +1,6 @@
 [CmdletBinding()]
-param([switch]$PrepareOnly,[switch]$Cpu)
+param([switch]$PrepareOnly,[switch]$Cpu,[switch]$NoBrowser,
+      [string]$CacheRoot=(Join-Path $PSScriptRoot 'DinoYolo-models'))
 $ErrorActionPreference = 'Stop'
 Set-Location -LiteralPath $PSScriptRoot
 if (-not [Environment]::Is64BitOperatingSystem) {throw 'Windows x64 required'}
@@ -11,8 +12,17 @@ $env:PYTHONDONTWRITEBYTECODE='1'
 $env:PYTHONPATH=''
 $env:UV_HTTP_TIMEOUT='300'
 $env:UV_NO_PROGRESS='1'
-$env:STREAMLIT_BROWSER_GATHER_USAGE_STATS='false'
-$cache=Join-Path $env:LOCALAPPDATA 'DinoYolo\v2'
+$cache=[IO.Path]::GetFullPath($CacheRoot)
+$env:UV_CACHE_DIR=Join-Path $cache 'uv-cache'
+$env:UV_PYTHON_INSTALL_DIR=Join-Path $cache 'python'
+$env:UV_PYTHON_BIN_DIR=Join-Path $cache 'bin'
+$env:UV_NO_MODIFY_PATH='1'
+$env:TORCH_HOME=Join-Path $cache 'torch'
+$env:TORCHINDUCTOR_CACHE_DIR=Join-Path $cache 'inductor'
+$env:TRITON_CACHE_DIR=Join-Path $cache 'triton'
+$env:HF_HOME=Join-Path $cache 'huggingface'
+$env:CUDA_CACHE_PATH=Join-Path $cache 'cuda'
+$env:PIP_CACHE_DIR=Join-Path $cache 'pip'
 $env:DINOYOLO_MODELS=Join-Path $cache 'models'
 $env:YOLO_CONFIG_DIR=Join-Path $cache 'ultralytics'
 New-Item -ItemType Directory -Force -Path $cache | Out-Null
@@ -24,27 +34,39 @@ $lock=[IO.File]::Open((Join-Path $cache 'setup.lock'),'OpenOrCreate','ReadWrite'
 try {
     $channel='cpu'
     if (-not $Cpu -and (Get-Command nvidia-smi.exe -ErrorAction SilentlyContinue)) {
-        $gpu = & nvidia-smi.exe --query-gpu=compute_cap --format=csv,noheader 2>$null | Select-Object -First 1
+        # Drain the process before selecting the first GPU. An early pipeline
+        # close can give nvidia-smi exit code -1 in Windows PowerShell 5.1.
+        $caps = @(& nvidia-smi.exe --query-gpu=compute_cap --format=csv,noheader 2>$null)
+        $gpu = [string]$caps[0]
         if ($LASTEXITCODE -eq 0 -and $gpu -match '^(\d+)\.') {
             if ([int]$Matches[1] -ge 10) { $channel='cu128' }
             elseif ([int]$Matches[1] -ge 8 -or $gpu -match '^7\.5') { $channel='cu126' }
         }
     }
     $req = Join-Path $PSScriptRoot 'requirements-infer.txt'
-    $envDir=Join-Path $cache ("py312-t210-"+$channel+"-"+(Get-FileHash -LiteralPath $req).Hash.Substring(0,10))
+    # Virtual environments store absolute interpreter paths. Keep moved installs separate.
+    $sha=[Security.Cryptography.SHA256]::Create()
+    try {
+        $id=[Text.Encoding]::UTF8.GetBytes($cache.ToLowerInvariant()+'|'+$env:COMPUTERNAME)
+        $suffix=[BitConverter]::ToString($sha.ComputeHash($id)).Replace('-','').Substring(0,8)
+    } finally { $sha.Dispose() }
+    $envDir=Join-Path $cache ("py312-"+$channel+"-"+(Get-FileHash -LiteralPath $req).Hash.Substring(0,10)+"-"+$suffix)
     $py=Join-Path $envDir 'Scripts\python.exe'
     $stamp=Join-Path $envDir 'ready'
     $uv=Join-Path $cache 'uv-0.10.7\uv.exe'
     Write-Host "[1/3] Preparing Python 3.12 ($channel). The first start requires internet."
     $ready=$false
-    if ((Test-Path -LiteralPath $py) -and (Test-Path -LiteralPath $stamp)) {
-        & $py -I -c 'import torch, torchvision, streamlit, cv2, ultralytics'
-        $ready=($LASTEXITCODE -eq 0)
+    if ((Test-Path -LiteralPath $py) -and (Test-Path -LiteralPath $stamp) -and (Test-Path -LiteralPath $env:UV_PYTHON_INSTALL_DIR)) {
+        $ready=$true
     }
     if (-not $ready) {
         if (-not (Test-Path -LiteralPath $uv)) {
             $zip=Join-Path $cache 'uv-0.10.7.zip'
-            Invoke-WebRequest -UseBasicParsing -Uri 'https://github.com/astral-sh/uv/releases/download/0.10.7/uv-x86_64-pc-windows-msvc.zip' -OutFile $zip
+            $oldZip=Join-Path $env:LOCALAPPDATA 'DinoYolo\v2\uv-0.10.7.zip'
+            if (Test-Path -LiteralPath $oldZip) { Copy-Item -LiteralPath $oldZip -Destination $zip -Force }
+            if (-not (Test-Path -LiteralPath $zip) -or (Get-FileHash -LiteralPath $zip).Hash -ne '8881AFB877996A1373A12E816395122A8D39A3AC06CD066272ACDB49510CF0FE') {
+                Invoke-WebRequest -UseBasicParsing -Uri 'https://github.com/astral-sh/uv/releases/download/0.10.7/uv-x86_64-pc-windows-msvc.zip' -OutFile $zip
+            }
             if ((Get-FileHash -LiteralPath $zip).Hash -ne '8881AFB877996A1373A12E816395122A8D39A3AC06CD066272ACDB49510CF0FE') { throw 'uv checksum failed' }
             Expand-Archive -LiteralPath $zip -DestinationPath (Split-Path $uv) -Force
         }
@@ -53,12 +75,14 @@ try {
         }
         Invoke-DinoCommand $uv @('pip','install','--python',$py,'--index-url',"https://download.pytorch.org/whl/$channel",'torch==2.10.0','torchvision==0.25.0')
         Invoke-DinoCommand $uv @('pip','install','--python',$py,'-r',$req)
-        Invoke-DinoCommand $py @('-I','-c','import torch, torchvision, streamlit, cv2, ultralytics')
+        Invoke-DinoCommand $py @('-I','-c','import torch, torchvision, cv2, ultralytics')
         Set-Content -LiteralPath $stamp -Value $channel
     }
     Write-Host '[2/3] Checking shared models (1.57 GB on first launch)...'
     Invoke-DinoCommand $py @('-I','-B','assets.py')
 } finally { $lock.Dispose() }
 if ($PrepareOnly) { return }
-Write-Host '[3/3] Starting DinoYolo. Keep this window open. Press Ctrl+C to stop.'
-Invoke-DinoCommand $py @('-m','streamlit','run','gui.py','--server.address=127.0.0.1','--server.headless=false','--browser.serverAddress=127.0.0.1','--server.fileWatcherType=none')
+Write-Host '[3/3] Loading and warming up DinoYolo before opening the browser. Keep this window open.'
+$guiArgs=@('-B','gui.py')
+if ($NoBrowser) { $guiArgs+='--no-browser' }
+Invoke-DinoCommand $py $guiArgs

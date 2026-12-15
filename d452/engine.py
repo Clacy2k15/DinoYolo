@@ -29,10 +29,12 @@ class Engine:
         self.tail.close()
 
     @torch.inference_mode()
-    def predict(self, image, *, folds=None, observe=None, on_heat=None):
+    def predict(self, image, *, folds=None, observe=None, on_heat=None, mark=None):
         if image.mode != "RGB":
             image = image.convert("RGB")
-        score,tokens,heat = self.gate.classify(image)
+        score,tokens,heat = self.gate.classify(image, mark=mark)
+        if mark:
+            mark("anomaly")
         decision = route(score,self.gate.threshold,lambda:self.gate.rescue(tokens))
         if on_heat is not None:
             on_heat(heat)
@@ -44,8 +46,12 @@ class Engine:
             raw,extra = None,None
             if decision.stage1_ng:
                 raw,scene,base = self.detector.detect_scene(image,tokens,heat)
+                if mark:
+                    mark("detector")
                 extra = self.windows.predict(scene,base,raw[0],score)
                 del scene,base
+                if mark:
+                    mark("windows")
             if observe:
                 observe("detector", [] if raw is None else raw[0])
                 observe("windows", [] if extra is None else [extra])
@@ -57,9 +63,11 @@ class Engine:
                 return anchors
 
             region = self.chain.from_anchors(image,source,score,tokens)
+            if mark:
+                mark("regions")
             if observe:
                 observe("regions", region.items)
-            _,_,final = self.tail.predict(image,region,score-self.gate.threshold,plan)
+            _,_,final = self.tail.predict(image,region,score-self.gate.threshold,plan,mark=mark)
             result["items"] = [dict(label=v.label,name=self.detector.labels[v.label],png=list(v.png)) for v in final]
         result["has_instances"] = bool(result["items"])
         return result

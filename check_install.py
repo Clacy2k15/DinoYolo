@@ -25,7 +25,7 @@ def main():
                 with Image.open(root/"0001"/filename) as f:
                     assert list(f.size)==row["size"]
                     f.verify()
-            print(name,row["status"],len(row["items"]),"instances",row["total_ms"],"ms")
+            print(MODELS[name],row["status"],len(row["items"]),"instances",row["total_ms"],"ms")
     if decisions[0]!=decisions[1]:
         raise ValueError("Stage 1 mismatch")
     print("Both engines passed.")

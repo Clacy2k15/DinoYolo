@@ -1,120 +1,294 @@
-"""Local Windows inspection studio. Source paths and filenames are never used for classification."""
-from pathlib import Path
+"""Loopback-only Windows studio. One resident engine and one inference worker."""
+import argparse
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import ExitStack
 import gc
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
+from pathlib import Path
+import re
+import secrets
 import shutil
 import tempfile
 import threading
-import streamlit as st
-from studio import DEVICE, MODELS, EXT, load_model, run_batch, torch, native
+import traceback
+from urllib.parse import unquote
+import webbrowser
+
 from assets import verified
+from studio import ALIASES, MODELS, DEVICE, EXT, Image, collect, cv2, gpu, load_model, native, np, run_batch, tick, torch
 
-st.set_page_config(page_title="DinoYolo · 瑕疵檢測",page_icon="🔎",layout="wide")
-st.markdown("""<style>
-.block-container{max-width:1380px;padding-top:3rem}
-[data-testid="stMetric"]{background:#fff;padding:12px 18px;border:1px solid #dce7e4;border-radius:14px}
-[data-testid="stMetricValue"]{font-size:1.65rem}
-[data-testid="stSidebar"]{border-right:1px solid #dce7e4}
-.eyebrow{font:700 12px monospace;letter-spacing:.15em;color:#007563}
-</style>""",unsafe_allow_html=True)
+ROOT = Path(__file__).resolve().parent
+VERSIONS = {key: (code, MODELS[code]) for key, code in ALIASES.items()}
 
-@st.cache_resource
-def resident():
-    return dict(lock=threading.Lock(),version=None,ctx=None,engine=None)
 
-def run(version,files):
-    holder=resident()
-    with holder["lock"]:
-        if holder["version"]!=version:
-            if holder["ctx"] is not None:
-                holder["engine"]=None
-                holder["ctx"].__exit__(None,None,None)
-                holder.update(version=None,ctx=None)
-                gc.collect()
-                if DEVICE.type=="cuda":torch.cuda.empty_cache()
-            with st.spinner("正在核對權重並載入 "+MODELS[version]+"…"):
-                if not verified():
-                    raise RuntimeError("模型未就緒，請關閉啟動視窗後重新執行 run_gui.bat。")
-                ctx=load_model(version)
-                engine=ctx.__enter__()
-                holder.update(version=version,ctx=ctx,engine=engine)
-        workspace=tempfile.TemporaryDirectory(prefix="dyn-")
-        root=Path(workspace.name)
-        inputs=[]
-        for i,f in enumerate(files):
-            path=root/f"source-{i}"
-            path.write_bytes(f.getbuffer())
-            inputs.append((path,Path(f.name).name))
-        bar=st.progress(0)
-        def show(i,n,name):
-            bar.progress((i-1)/n,text=f"檢測中  {i} / {n}　{name}")
-        rows=run_batch(holder["engine"],inputs,root/"results",show)
-        bar.empty()
-        archive=shutil.make_archive(str(root/"batch"),"zip",root/"results")
-        st.session_state["batch"]=(workspace,rows,archive)
-        st.session_state.pop("image_index",None)
+def warm_image():
+    # Procedural sample that exercises localization and classification without user data.
+    x = np.full((800, 800, 3), 201, np.uint8)
+    for radius, color in [(295, (40, 32, 27)), (226, (108, 90, 55)), (183, (51, 38, 25))]:
+        cv2.circle(x, (400, 400), radius, color, -1)
+    notch = np.array([[400, 20], [515, 240], [394, 300], [338, 160], [373, 172]])
+    cv2.fillPoly(x, [notch], (217, 216, 218))
+    return Image.fromarray(x)
 
-with st.sidebar:
-    st.markdown('<div class="eyebrow">DINOYOLO　 /　 2.0</div>',unsafe_allow_html=True)
-    st.header("檢測設定")
-    model_id=st.radio("推論模型",list(MODELS),format_func=MODELS.get)
-    st.caption("日常檢測建議使用加速版。" if model_id=="D542" else "教師使用完整 R1 架構，分開計算主視野及輔助視野，逐頭分類。")
-    st.divider()
-    st.markdown("**運算裝置**")
-    if DEVICE.type=="cuda":
-        st.success(torch.cuda.get_device_name(0)+(" · BF16" if native else " · FP32"))
-    else:
-        st.warning("CPU 相容模式較慢，數值可能與 GPU 有差異。建議先測單張。")
-    st.caption("固定第一組權重。Stage 1 與 Rescue 共用特徵。")
-    st.divider()
-    st.caption("影像只在本機運算。結果暫存於本次工作階段，關閉前請下載。")
 
-st.markdown('<div class="eyebrow">VISUAL INSPECTION　 /　 瑕疵分析</div>',unsafe_allow_html=True)
-st.title("影像檢測工作台")
-files=st.file_uploader("選取單張或多張影像",type=sorted(s[1:] for s in EXT),accept_multiple_files=True)
-left,right=st.columns([1,3])
-go=left.button("開始檢測",type="primary",width="stretch",disabled=not files)
-right.caption(f"已選 {len(files)} 張　·　{MODELS[model_id]}　·　原尺寸遮罩與座標")
-if go:
-    try:
-        run(model_id,files)
-    except Exception as e:
-        st.error(f"本次檢測未完成。{e}")
-        st.stop()
-if "batch" not in st.session_state:
-    with st.container(border=True):
-        st.subheader("從一張產品影像開始")
-        st.write("檢測完成後，可並排查看原圖、缺陷輪廓與異常熱圖，或下載整批結果。")
-        st.caption("支援 PNG、JPEG、BMP、TIFF、WebP。建議使用正向、未套用濾鏡的影像。")
-    st.stop()
-workspace,rows,archive=st.session_state.batch
-used=rows[0]["model"]
-st.divider()
-st.subheader("最近一次檢測　·　"+MODELS[used])
-if used!=model_id or [Path(f.name).name for f in files]!=[r["source"] for r in rows]:
-    st.info("以下為上一次結果，請按「開始檢測」套用目前設定。")
-status={"NG":"檢出缺陷","OK":"正常","REVIEW":"待複查"}
-cols=st.columns(4)
-cols[0].metric("影像總數",len(rows))
-for c,(flag,label) in zip(cols[1:],status.items()):
-    c.metric(label,sum(r["status"]==flag for r in rows))
-choose,download=st.columns([3,1],vertical_alignment="bottom")
-idx=choose.selectbox("檢測清單",range(len(rows)),format_func=lambda i:f"{i+1:03d}　{status[rows[i]['status']]}　·　{rows[i]['source']}",key="image_index")
-with open(archive,"rb") as f:
-    download.download_button("下載整批 ZIP",f,file_name=f"DinoYolo-{used}.zip",mime="application/zip",width="stretch")
-row=rows[idx]
-folder=Path(workspace.name)/"results"/f"{idx+1:04d}"
-if row["status"]=="REVIEW":
-    st.warning("已轉送 Stage 2，但沒有定位到缺陷。建議人工複查。")
-tab,heat=st.tabs(["瑕疵定位","異常熱圖"])
-with tab:
-    a,b=st.columns(2)
-    a.image(str(folder/"input.png"),caption="原始影像",width="stretch")
-    b.image(str(folder/"overlay.png"),caption="缺陷遮罩與外框",width="stretch")
-with heat:
-    st.image(str(folder/"heat.png"),caption="Stage 1 異常強度，色階依單張影像調整。",width="stretch")
-gate=row["decision"]
-st.markdown(f"**Stage 1**　{'NG' if gate['stage1_ng'] else 'OK'}　·　分數 {gate['score']:.4f}　·　門檻 {gate['threshold']:.4f}　·　**轉送**　{row['route'] if gate['forward'] else '無'}")
-st.caption(f"Stage 1 含 Rescue　{row['stage1_ms']:.2f} ms　 /　 Stage 2　{row['stage2_ms']:.2f} ms　 /　 推論合計　{row['total_ms']:.2f} ms")
-if row["items"]:
-    st.dataframe([{"編號":i,"類別":v["name"],"面積 (px)":v["pixels"],"座標 (左, 上, 右, 下)":str(v["box"])} for i,v in enumerate(row["items"],1)],hide_index=True,width="stretch")
-    st.caption("座標原點位於左上角，右與下界不包含在內。")
+def local_inputs(value, recursive):
+    raw = value.strip().strip('"')
+    path = Path(raw)
+    if not raw or not path.is_absolute() or not re.fullmatch(r"[A-Za-z]:", path.drive):
+        raise ValueError("請貼上本機完整路徑，例如 C:\\Images 或 C:\\Images\\01.png。")
+    if ":" in raw[2:] or path.is_reserved() or path.resolve().drive.casefold() != path.drive.casefold():
+        raise ValueError("請選擇本機磁碟中的檔案或資料夾。")
+    paths = collect(path, recursive)
+    if not paths:
+        raise ValueError("資料夾內沒有支援的影像。")
+    return [(p, p.name if path == p else str(p.relative_to(path))) for p in paths
+            if p.resolve().drive.casefold() == path.drive.casefold()]
+
+
+class Studio:
+    def __init__(self, root, worker):
+        self.root, self.worker = root, worker
+        self.lock = threading.RLock()
+        self.exit = ExitStack()
+        self.stopping = threading.Event()
+        self.engine = self.version = self.batch = None
+        self.pending = []
+        self.upload_id = None
+        device = torch.cuda.get_device_name(0) + (" · BF16" if native else " · FP32") if gpu else "CPU · FP32"
+        self.state = dict(device=device, model=None, busy=False, message="", error="", progress=0,
+                          batch=None, rows=[])
+
+    def update(self, **values):
+        with self.lock:
+            self.state.update(values)
+
+    def release(self):
+        self.engine = self.version = None
+        self.exit.close()
+        gc.collect()
+        if gpu:
+            torch.cuda.empty_cache()
+
+    def warm(self, key):
+        if key == self.version:
+            return
+        name, label = VERSIONS[key]
+        self.update(model=None, message="載入並暖機中 · " + label)
+        self.release()
+        print(f"正在暖機 · {label} · {DEVICE}，CPU 模式可能需要數分鐘。", flush=True)
+        self.engine = self.exit.enter_context(load_model(name))
+        begin = tick()
+        result = self.engine.predict(warm_image())
+        elapsed = tick() - begin
+        print(f"暖機完成 {elapsed/1000:.1f} s · 轉送 {result['decision']['forward']} · "
+              f"實例 {len(result['items'])}", flush=True)
+        self.version = key
+        self.update(model=key, message="")
+
+    def upload(self, filename, body, batch):
+        with self.lock:
+            if self.state["busy"]:
+                raise ValueError("請等待目前的工作完成。")
+            name = Path(filename).name
+            if Path(name).suffix.lower() not in EXT or not body:
+                raise ValueError("影像格式不支援或檔案為空。")
+            if batch == "new":
+                for old, _ in self.pending:
+                    old.unlink(missing_ok=True)
+                self.pending = []
+                self.upload_id = secrets.token_hex(12)
+            elif batch != self.upload_id:
+                raise ValueError("上傳工作已變更，請重新選取影像。")
+            path = self.root / ("upload-" + secrets.token_hex(12))
+            path.write_bytes(body)
+            self.pending.append((path, name))
+            return self.upload_id
+
+    def submit(self, data, warm_only):
+        with self.lock:
+            if self.stopping.is_set() or self.state["busy"]:
+                raise ValueError("服務忙碌中，請稍後再試。")
+            if data.get("model") not in VERSIONS:
+                raise ValueError("請選取推論版本。")
+            uploads = []
+            if not warm_only and "upload" in data:
+                if not self.pending or self.upload_id != data["upload"] or len(self.pending) != data.get("count"):
+                    raise ValueError("影像上傳未完成，請重試。")
+                uploads, self.pending, self.upload_id = self.pending, [], None
+            self.update(busy=True, message="準備中", error="", progress=0)
+            self.worker.submit(self.job, data, warm_only, uploads)
+
+    def job(self, data, warm_only, uploads):
+        stage = None
+        try:
+            key = data["model"]
+            self.warm(key)
+            if warm_only:
+                return
+            self.update(message="讀取影像清單")
+            inputs = uploads or local_inputs(data.get("path", ""), data.get("recursive") is True)
+            token = secrets.token_hex(10)
+            stage = self.root / token
+            out = stage / "results"
+
+            def progress(i, n, source):
+                if self.stopping.is_set():
+                    raise InterruptedError()
+                self.update(message=f"檢測中　{i} / {n}　{source}", progress=(i-1)/n)
+
+            rows = run_batch(self.engine, inputs, out, progress, profile=True,
+                             display_model=VERSIONS[key][1])
+            if self.stopping.is_set():
+                return
+            self.update(message="整理結果", progress=1)
+            shutil.make_archive(str(stage / "batch"), "zip", out)
+            with self.lock:
+                previous = self.batch
+                self.batch, stage = stage, None
+                self.update(batch=token, rows=rows)
+            if previous:
+                shutil.rmtree(previous, ignore_errors=True)
+        except InterruptedError:
+            pass
+        except Exception as exc:
+            traceback.print_exc()
+            detail = str(exc) or "請確認影像可讀及裝置記憶體。"
+            for code, label in MODELS.items():
+                detail = detail.replace(code, label).replace(code.lower(), label)
+            self.update(error="檢測未完成。"+detail)
+            if self.version is None:
+                self.release()
+        finally:
+            if stage:
+                shutil.rmtree(stage, ignore_errors=True)
+            for path, _ in uploads:
+                path.unlink(missing_ok=True)
+            self.update(busy=False, message="", progress=0)
+
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass  # Never log the session URL or user filenames.
+
+    def setup(self):
+        super().setup()
+        self.connection.settimeout(60)
+
+    def headers_for(self, code, mime, length, download=None):
+        self.send_response(code)
+        self.send_header("Content-Type", mime)
+        self.send_header("Content-Length", str(length))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("Content-Security-Policy", "default-src 'self'; frame-ancestors 'none'; "
+                         "base-uri 'none'; object-src 'none'; form-action 'none'; img-src 'self' blob: data:")
+        if download:
+            self.send_header("Content-Disposition", "attachment; filename*=UTF-8''" + download)
+        self.end_headers()
+
+    def reply(self, data, code=200):
+        body = json.dumps(data, ensure_ascii=False, allow_nan=False).encode()
+        self.headers_for(code, "application/json; charset=utf-8", len(body))
+        self.wfile.write(body)
+
+    def file(self, path, mime, download=None):
+        with path.open("rb") as stream:
+            self.headers_for(200, mime, path.stat().st_size, download)
+            shutil.copyfileobj(stream, self.wfile)
+
+    def route(self, post=False):
+        server = self.server
+        if self.headers.get("Host") != server.host or not self.path.startswith(server.prefix):
+            return self.reply({}, 403)
+        app = server.app
+        endpoint = self.path[len(server.prefix):]
+        if not post:
+            files = {"": ("index.html", "text/html"), "style.css": ("style.css", "text/css"),
+                     "app.js": ("app.js", "text/javascript")}
+            if endpoint in files:
+                name, mime = files[endpoint]
+                return self.file(ROOT / "web" / name, mime + "; charset=utf-8")
+            if endpoint == "state":
+                with app.lock:
+                    state = app.state.copy()
+                return self.reply(state)
+            with app.lock:
+                stage = app.batch
+                label = app.state["rows"][0]["model"] if stage else ""
+            if stage and endpoint == stage.name + "/batch.zip":
+                from urllib.parse import quote
+                return self.file(stage / "batch.zip", "application/zip", quote(f"DinoYolo-{label}.zip"))
+            if stage and re.fullmatch(stage.name + r"/[0-9]{4,}/(input|overlay|heat)\.png", endpoint):
+                return self.file(stage / "results" / endpoint.split("/", 1)[1], "image/png")
+            return self.reply({}, 404)
+
+        if self.headers.get("Origin") != "http://" + server.host or self.headers.get("X-Studio") != "1":
+            return self.reply({}, 403)
+        size = int(self.headers.get("Content-Length", "-1"))
+        if not 0 <= size <= (200*1024**2 if endpoint == "upload" else 65536):
+            return self.reply({"error": "單張上傳上限為 200 MB。"}, 413)
+        body = self.rfile.read(size)
+        if len(body) != size:
+            raise ValueError("檔案傳輸中斷。")
+        if endpoint == "upload":
+            token = app.upload(unquote(self.headers.get("X-Name", "")), body, self.headers.get("X-Batch"))
+            return self.reply({"token": token})
+        if endpoint in ("warm", "run"):
+            app.submit(json.loads(body), endpoint == "warm")
+            return self.reply({})
+        if endpoint == "stop":
+            app.stopping.set()
+            try:
+                self.reply({"stopping": True})
+            finally:
+                server.shutdown()
+            return
+        self.reply({}, 404)
+
+    def dispatch(self, post):
+        try:
+            self.route(post)
+        except (BrokenPipeError, ConnectionResetError, TimeoutError):
+            return
+        except (OSError, ValueError, TypeError, AttributeError) as exc:
+            self.reply({"error": str(exc)}, 400)
+
+    def do_GET(self):
+        self.dispatch(False)
+
+    def do_POST(self):
+        self.dispatch(True)
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--no-browser", action="store_true")
+    parser.add_argument("--model", choices=VERSIONS, default="fast")
+    args = parser.parse_args()
+    if not verified():
+        raise RuntimeError("模型檔案未就緒，請執行 run_gui.bat。")
+    with tempfile.TemporaryDirectory(prefix="dinoyolo-", ignore_cleanup_errors=True) as folder, \
+            ThreadPoolExecutor(max_workers=1) as worker, \
+            ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
+        app = server.app = Studio(Path(folder), worker)
+        server.host = "127.0.0.1:" + str(server.server_port)
+        server.prefix = "/" + secrets.token_urlsafe(24) + "/"
+        url = "http://" + server.host + server.prefix
+        try:
+            worker.submit(app.warm, args.model).result()
+            print("DinoYolo " + url, flush=True)
+            if not args.no_browser:
+                webbrowser.open(url)
+            server.serve_forever(poll_interval=0.15)
+        except KeyboardInterrupt:
+            pass
+        finally:
+            app.stopping.set()
+            worker.submit(app.release).result()
+            print("DinoYolo 已關閉。", flush=True)
+
+
+if __name__ == "__main__":
+    main()

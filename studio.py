@@ -15,7 +15,8 @@ from device import DEVICE, MODEL_DIR, gpu, native
 from dinoyolo_candidates import decode
 
 EXT = {".png",".jpg",".jpeg",".tif",".tiff",".bmp",".webp"}
-MODELS = {"D542":"D542 · 加速版", "D452":"D452 · R1 教師"}
+MODELS = {"D542":"加速版", "D452":"原版"}
+ALIASES = {"fast":"D542", "original":"D452"}
 
 def collect(path,recursive=True):
     path = Path(path)
@@ -51,20 +52,31 @@ def tick():
         torch.cuda.synchronize()
     return time.perf_counter()*1000
 
-def analyze(engine,path,folder,source):
+def analyze(engine,path,folder,source,*,profile=False,display_model=None):
     with Image.open(path) as im:
         if im.width*im.height > 40000000:
             raise ValueError("單張影像超過 4,000 萬像素")
         rgb=im.convert("RGB")
     times={}
     heat=[]
+    parts={}
+    def mark(name):
+        nonlocal previous
+        now=tick()
+        parts[name]=round(now-previous,3)
+        previous=now
     def trace(name,items):
         if name=="gate":
-            times["gate"]=tick()
-    start=tick()
-    pred=engine.predict(rgb,observe=trace,on_heat=heat.append)
+            if profile:
+                mark("route")
+            times["gate"]=previous if profile else tick()
+    start=previous=tick()
+    pred=engine.predict(rgb,observe=trace,on_heat=heat.append,mark=mark if profile else None)
     end=tick()
     gate=pred["decision"]
+    if profile:
+        last="classifier" if "locator" in parts else "finish"
+        parts[last]=round(end-previous,3)
     review="NG" if pred["items"] else ("REVIEW" if gate["forward"] else "OK")
     route="NG" if gate["stage1_ng"] else ("Rescue" if gate["forward"] else "OK")
     canvas=np.array(rgb)
@@ -93,14 +105,16 @@ def analyze(engine,path,folder,source):
         items.append(dict(label=item["label"],name=item["name"],box=[x,y,r,b],
                           pixels=int(mask.sum()),mask=filename))
     Image.fromarray(canvas).save(folder/"overlay.png")
-    result=dict(model=pred["model"],source=source,size=list(rgb.size),folds=pred["folds"],
+    result=dict(model=display_model or pred["model"],source=source,size=list(rgb.size),folds=pred["folds"],
                 device=str(DEVICE),status=review,route=route,decision=gate,items=items,
                 stage1_ms=round(times["gate"]-start,2),stage2_ms=round(end-times["gate"],2) if gate["forward"] else 0,
                 total_ms=round(end-start,2))
+    if profile:
+        result["timing_ms"]=parts
     (folder/"result.json").write_text(json.dumps(result,ensure_ascii=False,allow_nan=False,indent=2),encoding="utf8")
     return result
 
-def run_batch(engine,inputs,out,progress=None):
+def run_batch(engine,inputs,out,progress=None,*,profile=False,display_model=None):
     """inputs consists of (path, display name) pairs. Filenames never affect inference."""
     if not inputs:
         raise ValueError("找不到可檢測的影像")
@@ -115,7 +129,7 @@ def run_batch(engine,inputs,out,progress=None):
                 progress(i,len(inputs),source)
             else:
                 print(f"[{i}/{len(inputs)}] {source}",flush=True)
-            row=analyze(engine,path,out/f"{i:04d}",source)
+            row=analyze(engine,path,out/f"{i:04d}",source,profile=profile,display_model=display_model)
             results.append(row)
             safe="'"+source if source.lstrip().startswith(("=","+","-","@")) else source
             w.writerow([i,safe,row["model"],row["status"],row["route"],len(row["items"]),
@@ -126,14 +140,17 @@ def run_batch(engine,inputs,out,progress=None):
 
 if __name__=="__main__":
     parser=argparse.ArgumentParser()
-    parser.add_argument("--model",choices=list(MODELS),default="D542")
+    parser.add_argument("--model",metavar="{fast,original}",default="fast")
     parser.add_argument("--input",type=Path,required=True)
     parser.add_argument("--out",type=Path,required=True)
     parser.add_argument("--flat",action="store_true")
     a=parser.parse_args()
     paths=collect(a.input,not a.flat)
     if not paths:parser.error("No supported input images")
-    print(a.model,DEVICE,len(paths),"images",flush=True)
-    with load_model(a.model) as model:
-        results=run_batch(model,[(p,p.name if a.input.is_file() else str(p.relative_to(a.input))) for p in paths],a.out)
+    key=ALIASES.get(a.model,a.model)
+    if key not in MODELS:parser.error("Use fast or original")
+    print(MODELS[key],DEVICE,len(paths),"images",flush=True)
+    with load_model(key) as model:
+        results=run_batch(model,[(p,p.name if a.input.is_file() else str(p.relative_to(a.input))) for p in paths],
+                          a.out,display_model=MODELS[key] if a.model in ALIASES else None)
     print("Completed",len(results),flush=True)

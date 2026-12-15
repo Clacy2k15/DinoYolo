@@ -7,7 +7,7 @@ from pathlib import Path
 import torch
 
 ROOT = Path(__file__).resolve().parent
-MODEL_DIR = Path(os.environ.get("DINOYOLO_MODELS", ROOT/"models"))
+MODEL_DIR = Path(os.environ.get("DINOYOLO_MODELS", ROOT/"DinoYolo-models"/"models"))
 mode = os.environ.get("DINOYOLO_DEVICE", "auto")
 if mode not in ("auto","cpu","cuda","cuda-fp32"):
     raise ValueError("DINOYOLO_DEVICE must be auto, cpu, cuda or cuda-fp32")

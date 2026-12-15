@@ -1,48 +1,47 @@
 # DinoYolo　｜　工業影像瑕疵檢測
 
-[**下載 Windows 一鍵版**](https://github.com/Clacy2k15/DinoYolo/releases/download/v2.0.0/DinoYolo-Windows.zip)　·　[版本與模型檔](https://github.com/Clacy2k15/DinoYolo/releases/tag/v2.0.0)
+[**下載 Windows 一鍵版**](https://github.com/Clacy2k15/DinoYolo/releases/download/v2.1.0/DinoYolo-Windows.zip)　·　[更新說明](https://github.com/Clacy2k15/DinoYolo/releases/tag/v2.1.0)　·　[共用模型 ZIP](https://github.com/Clacy2k15/DinoYolo/releases/download/v2.0.0/DinoYolo-models.zip)
 
-雙階段影像檢測工具。選擇單張或多張影像，檢查缺陷位置與類別，下載原尺寸遮罩、結果疊圖、異常熱圖、JSON 和 CSV。推論使用影像像素，不需要訓練資料、歷史輸出、檔名規則或產品標籤。
+在本機檢測一張或整批產品影像。輸入可用上傳、拖放、圖片路徑或資料夾路徑，模型只使用影像像素判斷缺陷。介面提供兩種推論方式。
 
-| 模型 | 適用情境 | 實作 |
-|---|---|---|
-| **D542 加速版** | 預設檢測 | 共用局部特徵、減少切片傳輸、提前結束不需要的編碼層、批次分類 |
-| **D452 R1 教師** | 原設計對照 | 完整 R1 教師的單圖移植，分別運算主視野與輔助視野，逐頭計算分類與不確定性 |
+| 版本 | 使用情境 | 計算方式 |
+| --- | --- | --- |
+| **加速版** | 預設，日常檢測 | 共用局部特徵、減少切片傳輸、批次分類 |
+| **原版** | 完整流程對照 | 分開計算主視野及輔助視野，逐頭分類 |
 
 ## Windows 10 / 11 x64
 
-1. 下載上方 **Windows 一鍵版**，完整解壓縮到可寫入的資料夾。不要在壓縮檔中直接執行。
-2. 雙擊 **run_gui.bat**，保留開啟的命令視窗。首次連網安裝獨立 Python 3.12、PyTorch、介面相依套件及共用模型，完成後會開啟本機瀏覽器。無須預裝 Python、Git、uv 或 CUDA Toolkit。
-3. 選取模型及圖片，按「開始檢測」。切換模型後請再按一次。離開前下載結果 ZIP，最後關閉命令視窗。瀏覽器未開啟時，請開啟視窗顯示的 127.0.0.1 網址。
+1. 下載 Windows 一鍵版，完整解壓到可寫入的短路徑，例如 `C:\DinoYolo`。避免在壓縮檔、網路磁碟或受管制目錄中執行。
+2. 雙擊 **run_gui.bat** 並保留命令視窗。首次啟動會連網準備 Python 3.12、PyTorch、相依套件和共用模型。無須手動安裝 Python、Git、uv 或 CUDA Toolkit。
+3. 完成加速版暖機後會自動開啟瀏覽器。若未開啟，請複製命令視窗最後顯示的完整本機網址。網址僅供本次工作階段使用，請勿分享。
+4. 選擇「上傳影像」，或在「本機路徑」貼上含磁碟機代號的圖片或資料夾路徑。支援檔案總管複製的雙引號路徑。可勾選「包含子資料夾」。按「開始檢測」。
+5. 使用清單、上一張／下一張按鈕或鍵盤左右鍵瀏覽結果。切換視圖保留目前影像。切換模型會先釋放上一個模型並暖機，再按「開始檢測」產生新結果。
+6. 下一批檢測或關閉服務前，請先下載整批 ZIP。按右上角「關閉服務」並確認，等待目前影像處理完畢即可結束服務。直接關閉瀏覽器分頁仍會保留服務，也可在命令視窗按 Ctrl+C。
 
-首次需要存取 GitHub、PyPI 與 PyTorch 下載站。建議保留至少 15 GB 磁碟空間及 16 GB 系統記憶體。模型約 1.57 GB，兩個模型只下載一份。環境與模型快取在使用者的 `%LOCALAPPDATA%\DinoYolo\v2`。若網路中斷，重新啟動即可。也可先從同一版 Release 下載 `DinoYolo-models.zip` 放在 run_gui.bat 旁，啟動器會驗證後解壓縮。
+### 環境與模型快取
 
-### 運算裝置
+啟動器會在旁邊建立 **DinoYolo-models** 資料夾，存放 Python、虛擬環境、套件快取、共用模型及工具設定。兩個版本共用 1.57 GB 的權重。從舊版升級時會先核對並複製原有模型，保留舊檔。也可以把上方的共用模型 ZIP 放在啟動器旁供首次安裝使用。程式驗證模型 SHA-256 後才會載入。
 
-- 建議更新 NVIDIA 驅動程式。主要測試環境為 RTX 4070 12 GB、PyTorch 2.10.0 + CUDA 12.6。原生 BF16 裝置使用加速路徑。支援 CUDA 的 Turing 級裝置採用 FP32 相容路徑。
-- 無相容 NVIDIA GPU 時，自動選 CPU。CPU 推論可能每張耗時數分鐘。相容模式的精度、隨機取樣及輸出可能與原始 GPU 不同。顯存不足時，可雙擊 `run_cpu.bat` 重新啟動 CPU 模式。
-- 在其他電腦重新解壓縮並執行啟動器。請勿複製舊電腦的 Python 環境。公司網路或執行原則可能限制下載與啟動。若出現 DLL 載入錯誤，請檢查 Windows 更新與 Microsoft Visual C++ x64 執行階段。
+建議保留至少 15 GB 可用磁碟空間及 16 GB 系統記憶體，大批影像需要額外暫存空間。首次啟動需要可連線到 GitHub、PyPI 與 PyTorch 下載站。安裝中斷可以重新啟動。其他電腦請解壓一份新的程式並執行啟動器。如需節省下載，可事先複製 `DinoYolo-models\models`。請讓啟動器在新電腦建立自己的執行環境。
 
-## 判讀與匯出
+建議更新 NVIDIA 驅動程式。支援的 NVIDIA GPU 會優先使用 CUDA，其他裝置可用 CPU。若顯存不足請雙擊 **run_cpu.bat**。CPU 暖機及單張檢測可能需要數分鐘。不同硬體與運算精度可能產生數值或遮罩邊界差異。若出現 DLL 載入錯誤，請檢查 Windows 更新與 Microsoft Visual C++ x64 執行階段。
 
-| 結果 | 含義 |
-|---|---|
-| OK | Stage 1 判定正常且 Rescue 未轉送 |
-| NG | Stage 2 輸出至少一個缺陷 |
-| REVIEW | 影像已轉送但沒有定位結果，請人工複查 |
+## 檢視與匯出
 
-Stage 1 的 OK / NG 獨立顯示。Rescue 只影響轉送，並不改寫原判定。熱圖依每張影像的相對強度著色，不能跨圖比較顏色。原圖座標以左上角為原點，框為左、上、右、下，右下界不含。輸入依原始像素方向轉 RGB，多頁影像讀取第一張。耗時排除讀取權重、解碼與匯出。結果 ZIP 包含原圖，請留意分享權限。
+- **瑕疵定位** 與 **異常熱圖** 共用原圖與檢測圖尺寸。熱圖依每張影像調整色階，適合比較同一張影像內的區域。
+- **架構與耗時** 顯示目前影像的推論流程、各步驟實測毫秒數和占比。未執行的步驟標示略過。計時包含裝置同步，排除載入、暖機、讀圖、匯出和瀏覽器繪製。
+- 可上傳 PNG、JPEG、BMP、TIFF、WebP，每檔上限 200 MB，每張影像最多 4,000 萬像素。多頁影像採第一張。資料夾掃描會排除常見的標註及遮罩子資料夾。
+- **OK** 表示未轉送，**NG** 表示已定位至少一個缺陷，**REVIEW** 表示有轉送但未定位，建議人工複查。補救轉送保留原本的異常判定。
+- ZIP 包含原圖、原尺寸遮罩、疊圖、熱圖、JSON 及 CSV。JSON 的 `timing_ms` 記錄各步驟耗時。座標原點在左上角，右與下邊界不含。分享 ZIP 前請確認影像權限。
 
-## 部署規格
+## 命令列
 
-兩版使用固定第一組權重。教師採用 R1 主路徑、peak95 轉送、三分支定位投票及 24 頭分類。研究中的折外分數使用不同折的權重與運算批次，不能視為本固定組態的新圖表現。不同硬體與數值精度也可能影響分數及遮罩邊界。
-
-程式與模型分開發布。`assets.py` 核對模型 ZIP 及逐檔 SHA-256。命令列在相依套件就緒後可執行以下指令，輸出資料夾須尚未存在。
+在已準備的 Python 環境中，輸出資料夾須尚未存在。
 
 ```powershell
 python assets.py
-python studio.py --model D542 --input samples --out outputs/fast
-python studio.py --model D452 --input samples --out outputs/teacher
+python studio.py --model fast --input samples --out outputs/fast
+python studio.py --model original --input samples --out outputs/original
 ```
 
-DINOv3 使用 Meta 的 [DINOv3 License](DINOv3-LICENSE.md)。YOLO 分割透過 [Ultralytics](https://github.com/ultralytics/ultralytics) 執行。未附訓練集、測試集或使用者影像。
+DINOv3 使用 Meta 的 [DINOv3 License](DINOv3-LICENSE.md)。YOLO 分割使用 [Ultralytics](https://github.com/ultralytics/ultralytics)。發布檔未附訓練集、測試集或使用者影像。

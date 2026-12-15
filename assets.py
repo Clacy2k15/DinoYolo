@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parent
 MANIFEST = json.loads((ROOT/"models.json").read_bytes())
 NAME = "DinoYolo-models.zip"
 URL = "https://github.com/Clacy2k15/DinoYolo/releases/download/v2.0.0/"+NAME
-TARGET = Path(os.environ.get("DINOYOLO_MODELS",ROOT/"models")).resolve()
+TARGET = Path(os.environ.get("DINOYOLO_MODELS",ROOT/"DinoYolo-models"/"models")).resolve()
 
 def digest(path):
     with path.open("rb") as stream:
@@ -64,12 +64,24 @@ def ensure():
     with tempfile.TemporaryDirectory(dir=TARGET.parent) as tmp:
         tmp=Path(tmp)
         archive=ROOT/NAME
+        stage=tmp/"models"
+        legacy = os.environ.get("LOCALAPPDATA")
+        old = Path(legacy)/"DinoYolo"/"v2"/"models" if legacy else None
+        if old and not archive.exists() and not TARGET.exists() and verified(old):
+            for key in MANIFEST["files"]:
+                dest = stage/key
+                dest.parent.mkdir(parents=True,exist_ok=True)
+                shutil.copyfile(old/key, dest)
+            if not verified(stage):
+                raise ValueError("Model migration failed verification")
+            stage.rename(TARGET)
+            print("Verified models copied into DinoYolo-models.")
+            return
         if not archive.exists():
             archive=tmp/NAME
             download(archive)
         elif digest(archive)!=MANIFEST["sha256"]:
             raise ValueError("Invalid local model archive. Check or remove "+str(archive))
-        stage=tmp/"models"
         with zipfile.ZipFile(archive) as z:
             if sorted(z.namelist())!=sorted(MANIFEST["files"]):
                 raise ValueError("Unexpected model files")

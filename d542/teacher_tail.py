@@ -188,7 +188,7 @@ class TeacherTail:
         return out
 
     @torch.inference_mode()
-    def predict(self,image,regions,margin,folds=None):
+    def predict(self,image,regions,margin,folds=None,*,mark=None):
         plan = (self.fold,)*4 if folds is None else tuple(folds)
         if len(plan)!=4 or plan[0]!=self.fold or any(v not in range(1,6) for v in plan):
             raise ValueError("Model configuration")
@@ -203,11 +203,15 @@ class TeacherTail:
         first = self.first(image,regions,*(v.cpu().numpy() for v in maps[0]))
         mixed = [(.65*v+.35*u).half().float().cpu().numpy() for u,v in zip(*maps,strict=True)]
         second = self.second(image,regions,first,*mixed)
+        if mark:
+            mark("refine")
         if not second:
             return first,second,[]
         rows = [v.record() for v in second]
         labels = [v.label for v in second]
         masks,_ = self.final.locator.predict(rows,labels,image.size[::-1],plan,x,rgb)
+        if mark:
+            mark("locator")
         desc = self.final.descriptors(np.asarray(image),image,rows)
         new,_ = self.final.classifier.predict(labels,[self.fold]*len(labels),*desc)
         return first,second,[Candidate(int(v),tuple(p)) for v,p in zip(new,masks,strict=True)]
