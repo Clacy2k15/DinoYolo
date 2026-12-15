@@ -65,7 +65,7 @@ def predict_heads(heads,inputs,idx=None):
     return torch.stack(values,1).flatten(0,1).permute(2,0,1,3)
 
 
-MANIFEST="1534dd77eed52f31ce698e6aa734418fc6f178f4f6e59e57e8ea6db8390c13a6"
+MANIFEST="ad7eda565bca1c2a590b603b36d6889f83a127daca857552ba5a610aad6e82d7"
 
 def verify(path,digest):
     with path.open("rb") as stream:
@@ -86,7 +86,7 @@ class R1Heads:
             verify(path,entry[variant])
             q=torch.load(path,weights_only=True,map_location="cpu")
             if q["tag"]!=manifest["tag"] or q["group"]!=n: raise ValueError("Package identity")
-            states=[({k:v.to(DEVICE) for k,v in head.items()},rng) for head,rng in q["heads"]]
+            states=[({k:v.float().to(DEVICE) for k,v in head.items()},rng) for head,rng in q["heads"]]
             with torch.random.fork_rng(devices=rng_devices()):
                 self.views[n]=(q["preprocess"],(packed(states[::2]),packed(states[1::2])))
 

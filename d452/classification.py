@@ -99,7 +99,7 @@ def evaluate(groups,old,slots,compact=True,reference=None):
         if np.quantile(a[:,:,top[k]]-a[:,:,old[k]],.10)>0:out[k]=top[k]
     return out,int(active.sum()),err
 
-MANIFEST="1534dd77eed52f31ce698e6aa734418fc6f178f4f6e59e57e8ea6db8390c13a6"
+MANIFEST="ad7eda565bca1c2a590b603b36d6889f83a127daca857552ba5a610aad6e82d7"
 
 def verify(path,digest):
     with path.open("rb") as stream:
@@ -120,7 +120,7 @@ class R1Heads:
             verify(path,entry[variant])
             q=torch.load(path,weights_only=True,map_location="cpu")
             if q["tag"]!=manifest["tag"] or q["group"]!=n: raise ValueError("Package identity")
-            states=[({k:v.to(DEVICE) for k,v in head.items()},rng) for head,rng in q["heads"]]
+            states=[({k:v.float().to(DEVICE) for k,v in head.items()},rng) for head,rng in q["heads"]]
             self.views[n]=(q["preprocess"],states)
 
     @torch.inference_mode()

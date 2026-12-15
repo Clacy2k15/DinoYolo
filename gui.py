@@ -277,9 +277,7 @@ def main(startup=None):
         server.prefix = "/" + secrets.token_urlsafe(24) + "/"
         url = "http://" + server.host + server.prefix
         try:
-            label = "[4/4] 正在準備推論模型，CPU 暖機可能需要數分鐘"
-            with startup(label) if startup else nullcontext():
-                worker.submit(app.warm, args.model).result()
+            app.submit({"model": args.model}, warm_only=True)
             print("DinoYolo " + url, flush=True)
             if not args.no_browser:
                 webbrowser.open(url)

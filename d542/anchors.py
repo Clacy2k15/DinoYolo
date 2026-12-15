@@ -195,7 +195,7 @@ class Anchors:
         self.views = views
         self.cfg = json.loads((Path(root)/"anchors.json").read_bytes())[str(fold)]
         state = verified(root,f"ridge{fold}.pt",self.cfg["digest"])
-        self.ridge = {k:v.to(DEVICE) for k,v in state.items()}
+        self.ridge = {k:v.float().to(DEVICE) for k,v in state.items()}
 
     def crop(self,image,rects,*,residual_scan=False):
         distinct = list(dict.fromkeys(rects))

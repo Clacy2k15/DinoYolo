@@ -10,7 +10,7 @@ def main():
     parser=argparse.ArgumentParser()
     parser.add_argument("image",type=Path)
     args=parser.parse_args()
-    if not verified():
+    if not verified(fast=False):
         raise RuntimeError("Run assets.py before testing.")
     decisions=[]
     with tempfile.TemporaryDirectory() as folder:
