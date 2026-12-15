@@ -1,7 +1,7 @@
 __pycache__/
 .pytest_cache/
 .venv*/
-models/
+/models/
 outputs/
 *.zip
 *.pt
