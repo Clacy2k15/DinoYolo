@@ -15,7 +15,9 @@ $env:PYTHONNOUSERSITE='1'
 $env:PYTHONDONTWRITEBYTECODE='1'
 $env:PYTHONPATH=''
 $env:UV_HTTP_TIMEOUT='300'
-$env:UV_NO_PROGRESS='1'
+$isRedirected=$true
+try { $isRedirected=[Console]::IsOutputRedirected } catch {}
+if ($isRedirected) { $env:UV_NO_PROGRESS='1' } else { Remove-Item Env:UV_NO_PROGRESS -ErrorAction SilentlyContinue }
 $cache=[IO.Path]::GetFullPath($CacheRoot)
 $env:UV_CACHE_DIR=Join-Path $cache 'uv-cache'
 $env:UV_PYTHON_INSTALL_DIR=Join-Path $cache 'python'
@@ -99,11 +101,36 @@ try {
         if ($assetProc) {
             if (-not $assetProc.HasExited) {
                 Write-Host '  Waiting for background model download to finish...'
+                $prevLine=''
+                while (-not $assetProc.HasExited) {
+                    if (Test-Path -LiteralPath $assetLog) {
+                        try {
+                            $fs=New-Object IO.FileStream($assetLog,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::ReadWrite)
+                            try {
+                                $sr=New-Object IO.StreamReader($fs,[Text.Encoding]::UTF8)
+                                $raw=$sr.ReadToEnd()
+                            } finally { $fs.Dispose() }
+                            if ($raw) {
+                                $last=($raw -split "[\r\n]+" | Where-Object { $_.Trim() }) | Select-Object -Last 1
+                                if ($last -and $last -ne $prevLine) {
+                                    if (-not $isRedirected) { Write-Host -NoNewline ("`r" + $last.PadRight(72)) }
+                                    else { Write-Host $last }
+                                    $prevLine=$last
+                                }
+                            }
+                        } catch {}
+                    }
+                    Start-Sleep -Milliseconds 400
+                }
+                if ($prevLine -and -not $isRedirected) { Write-Host '' }
             }
             $assetProc.WaitForExit()
             if (Test-Path -LiteralPath $assetLog) {
                 $out = Get-Content -LiteralPath $assetLog -Raw -ErrorAction SilentlyContinue
-                if ($out) { Write-Host ($out -replace "`r[^`n]*`r", "`r").Trim() }
+                if ($out) {
+                    $finalLine = ($out -split "[\r\n]+" | Where-Object { $_.Trim() }) | Select-Object -Last 1
+                    if ($finalLine) { Write-Host $finalLine }
+                }
             }
             if ($assetProc.ExitCode -ne 0) {
                 if (Test-Path -LiteralPath $assetErr) {
