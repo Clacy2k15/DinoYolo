@@ -1,5 +1,6 @@
 @echo off
 setlocal
+set "PSModulePath="
 cd /d "%~dp0"
 title DinoYolo - Windows
 powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File "%~dp0setup_windows.ps1"
