@@ -1,49 +1,37 @@
-# DinoYolo　｜　工業影像瑕疵檢測
+# DinoYolo　｜　Windows 離線影像檢測
 
-[**下載 Windows 一鍵版**](https://github.com/Clacy2k15/DinoYolo/releases/download/v2.1.1/DinoYolo-Windows.zip)　·　[更新說明](https://github.com/Clacy2k15/DinoYolo/releases/tag/v2.1.1)　·　[共用模型 ZIP](https://github.com/Clacy2k15/DinoYolo/releases/download/v2.0.0/DinoYolo-models.zip)
+[**下載主程式 ZIP**](https://github.com/Clacy2k15/DinoYolo/releases/download/v2.2.0/DinoYolo-Windows.zip)　·　[**下載 NVIDIA 加速 ZIP**](https://github.com/Clacy2k15/DinoYolo/releases/download/v2.2.0/DinoYolo-NVIDIA-2.2.0.zip)　·　[版本說明與校驗值](https://github.com/Clacy2k15/DinoYolo/releases/tag/v2.2.0)
 
-若 v2.1.0 一啟動就顯示 `Join-Path` 的 `Path` 是空字串，請用 v2.1.1 壓縮檔中的 `setup_windows.ps1` 取代同名檔案，再雙擊 `run_gui.bat`。已建立的環境與模型快取可以保留。
+適用 Windows 10 / 11 x64。主程式已附加速版與原版共用的模型、Python、CPU 版 PyTorch 和執行依賴。可從其他電腦下載後複製到離線電腦。
 
-在本機檢測一張或整批產品影像。輸入可用上傳、拖放、圖片路徑或資料夾路徑，模型只使用影像像素判斷缺陷。介面提供兩種推論方式。
-
-| 版本 | 使用情境 | 計算方式 |
+| 電腦 | 在 GitHub 下載 | 要解壓的檔案 |
 | --- | --- | --- |
-| **加速版** | 預設，日常檢測 | 共用局部特徵、減少切片傳輸、批次分類 |
-| **原版** | 完整流程對照 | 分開計算主視野及輔助視野，逐頭分類 |
+| 一般 CPU | DinoYolo-Windows.zip | 只解壓主程式 |
+| 相容 NVIDIA 顯示卡 | 主程式及 DinoYolo-NVIDIA-2.2.0.zip | 只解壓主程式，保留加速 ZIP 原檔 |
 
-## Windows 10 / 11 x64
+## 第一次使用
 
-1. 下載 Windows 一鍵版，完整解壓到可寫入的短路徑，例如 `C:\DinoYolo`。避免在壓縮檔、網路磁碟或受管制目錄中執行。
-2. 雙擊 **run_gui.bat** 並保留命令視窗。首次啟動會連網準備 Python 3.12、PyTorch、相依套件和共用模型。無須手動安裝 Python、Git、uv 或 CUDA Toolkit。
-3. 完成加速版暖機後會自動開啟瀏覽器。若未開啟，請複製命令視窗最後顯示的完整本機網址。網址僅供本次工作階段使用，請勿分享。
-4. 選擇「上傳影像」，或在「本機路徑」貼上含磁碟機代號的圖片或資料夾路徑。支援檔案總管複製的雙引號路徑。可勾選「包含子資料夾」。按「開始檢測」。
-5. 使用清單、上一張／下一張按鈕或鍵盤左右鍵瀏覽結果。切換視圖保留目前影像。切換模型會先釋放上一個模型並暖機，再按「開始檢測」產生新結果。
-6. 下一批檢測或關閉服務前，請先下載整批 ZIP。按右上角「關閉服務」並確認，等待目前影像處理完畢即可結束服務。直接關閉瀏覽器分頁仍會保留服務，也可在命令視窗按 Ctrl+C。
+1. 從上方按鈕或 Releases 的 Assets 下載。GitHub 自動產生的 Source code 只含程式碼，不含離線環境。
+2. 在檔案總管對 **DinoYolo-Windows.zip** 選擇「解壓縮全部」。請使用可寫入的短路徑，例如 `C:\DinoYolo`。勿在壓縮檔內直接啟動。
+3. 需要 GPU 時，將 **DinoYolo-NVIDIA-2.2.0.zip** 放在 `run_gui.bat` 旁，保留完整檔名與副檔名。若兩個檔案下載到相同資料夾並就地解壓主程式，啟動器也會檢查上一層與上兩層。
+4. 雙擊 **run_gui.bat**。啟動器會先核對檔案、還原環境，再暖機和開啟本機瀏覽器。請保留命令視窗，可以從中查看進度。若未自動開頁，請使用視窗顯示的完整本機網址，勿對外分享。
+5. 沒有加速檔就會使用 CPU。要強制使用 CPU，請雙擊 **run_cpu.bat**。兩種模式皆可使用加速版和原版。初次解壓與 CPU 暖機可能各需數分鐘，後續啟動會沿用 `DinoYolo-models` 中已還原的檔案。
 
-### 環境與模型快取
+建議保留 16 GB 系統記憶體與 15 GB 可用磁碟空間。GPU 加速檔使用 CUDA 12.6，支援運算能力 7.5 至 9.x 的相容 NVIDIA 裝置（如 RTX 20／30／40 系列），需相容顯示卡驅動程式。硬體驅動程式與瀏覽器由電腦提供。RTX 50 系列請使用 CPU 或 [2.1.1 連網安裝版](https://github.com/Clacy2k15/DinoYolo/releases/tag/v2.1.1) 的 CUDA 12.8 路徑。不同設備、精度與取樣可能造成數值差異。
 
-啟動器會在旁邊建立 **DinoYolo-models** 資料夾，存放 Python、虛擬環境、套件快取、共用模型及工具設定。兩個版本共用 1.57 GB 的權重。從舊版升級時會先核對並複製原有模型，保留舊檔。也可以把上方的共用模型 ZIP 放在啟動器旁供首次安裝使用。程式驗證模型 SHA-256 後才會載入。
+## 檢測與匯出
 
-建議保留至少 15 GB 可用磁碟空間及 16 GB 系統記憶體，大批影像需要額外暫存空間。首次啟動需要可連線到 GitHub、PyPI 與 PyTorch 下載站。安裝中斷可以重新啟動。其他電腦請解壓一份新的程式並執行啟動器。如需節省下載，可事先複製 `DinoYolo-models\models`。請讓啟動器在新電腦建立自己的執行環境。
+- **加速版** 是預設，會共用局部特徵及批次分類。**原版** 分別運算主視野與輔助視野，逐頭分類。切換版本會重新暖機，再按「開始檢測」產生新結果。
+- 選取或拖放影像，或貼上本機圖片／資料夾的完整路徑。需要時勾選「包含子資料夾」。檔案支援 PNG、JPEG、BMP、TIFF 和 WebP。上傳單檔上限 200 MB，每張影像最多 4,000 萬像素。
+- 點選「瑕疵定位」、「異常熱圖」或「架構與耗時」查看結果。使用上一張、下一張、清單或左右鍵切換影像。熱圖依每張影像調整色階。計時含裝置同步，不含暖機、讀圖或匯出。
+- **OK** 表示未轉送，**NG** 表示已定位缺陷，**REVIEW** 表示轉送後未定位，建議人工複查。補救轉送保留原本的異常判定。
+- 請於下一批檢測或關閉服務前下載結果 ZIP。內含原圖、遮罩、疊圖、熱圖、JSON 與 CSV。離開時請按「關閉服務」，單獨關閉分頁仍會保留服務。
 
-建議更新 NVIDIA 驅動程式。支援的 NVIDIA GPU 會優先使用 CUDA，其他裝置可用 CPU。若顯存不足請雙擊 **run_cpu.bat**。CPU 暖機及單張檢測可能需要數分鐘。不同硬體與運算精度可能產生數值或遮罩邊界差異。若出現 DLL 載入錯誤，請檢查 Windows 更新與 Microsoft Visual C++ x64 執行階段。
+## 常見問題
 
-## 檢視與匯出
+- **進度慢**　首啟會把壓縮資料還原成大量小檔案，磁碟和防毒掃描可能影響速度。可查看視窗中的百分比、經過秒數和目前步驟。
+- **校驗失敗**　請核對版本、檔名和發布頁的 SHA-256。使用新的空資料夾完整解壓。請勿混用舊環境或在網路磁碟中啟動。
+- **想改用 GPU**　先關閉服務，將相同版本的加速 ZIP 放到啟動器旁，再執行 run_gui.bat。首次成功還原之後可將外部加速 ZIP 移至備份位置。
+- **原始碼開發**　從 GitHub 原始碼執行仍使用連網安裝流程。離線使用請選用 Releases 的主程式 ZIP。
 
-- **瑕疵定位** 與 **異常熱圖** 共用原圖與檢測圖尺寸。熱圖依每張影像調整色階，適合比較同一張影像內的區域。
-- **架構與耗時** 顯示目前影像的推論流程、各步驟實測毫秒數和占比。未執行的步驟標示略過。計時包含裝置同步，排除載入、暖機、讀圖、匯出和瀏覽器繪製。
-- 可上傳 PNG、JPEG、BMP、TIFF、WebP，每檔上限 200 MB，每張影像最多 4,000 萬像素。多頁影像採第一張。資料夾掃描會排除常見的標註及遮罩子資料夾。
-- **OK** 表示未轉送，**NG** 表示已定位至少一個缺陷，**REVIEW** 表示有轉送但未定位，建議人工複查。補救轉送保留原本的異常判定。
-- ZIP 包含原圖、原尺寸遮罩、疊圖、熱圖、JSON 及 CSV。JSON 的 `timing_ms` 記錄各步驟耗時。座標原點在左上角，右與下邊界不含。分享 ZIP 前請確認影像權限。
-
-## 命令列
-
-在已準備的 Python 環境中，輸出資料夾須尚未存在。
-
-```powershell
-python assets.py
-python studio.py --model fast --input samples --out outputs/fast
-python studio.py --model original --input samples --out outputs/original
-```
-
-DINOv3 使用 Meta 的 [DINOv3 License](DINOv3-LICENSE.md)。YOLO 分割使用 [Ultralytics](https://github.com/ultralytics/ultralytics)。發布檔未附訓練集、測試集或使用者影像。
+本程式使用 DINOv3 及 Ultralytics YOLO。[第三方元件與授權](THIRD_PARTY.md) · [DINOv3 License](DINOv3-LICENSE.md)

@@ -1,7 +1,7 @@
 """Loopback-only Windows studio. One resident engine and one inference worker."""
 import argparse
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import ExitStack
+from contextlib import ExitStack, nullcontext
 import gc
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
@@ -262,7 +262,7 @@ class Handler(BaseHTTPRequestHandler):
         self.dispatch(True)
 
 
-def main():
+def main(startup=None):
     parser = argparse.ArgumentParser()
     parser.add_argument("--no-browser", action="store_true")
     parser.add_argument("--model", choices=VERSIONS, default="fast")
@@ -277,7 +277,9 @@ def main():
         server.prefix = "/" + secrets.token_urlsafe(24) + "/"
         url = "http://" + server.host + server.prefix
         try:
-            worker.submit(app.warm, args.model).result()
+            label = "[4/4] 正在準備推論模型，CPU 暖機可能需要數分鐘"
+            with startup(label) if startup else nullcontext():
+                worker.submit(app.warm, args.model).result()
             print("DinoYolo " + url, flush=True)
             if not args.no_browser:
                 webbrowser.open(url)
