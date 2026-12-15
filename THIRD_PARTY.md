@@ -11,4 +11,4 @@
 | Visual C++ Runtime | Microsoft Visual Studio Build Tools x64 Redistributable，限本應用程式執行使用 |
 | NVIDIA 加速套件 | 內含 PyTorch 隨附的 CUDA 與 cuDNN 元件，[CUDA 條款](https://docs.nvidia.com/cuda/eula/index.html) · [cuDNN 條款](https://docs.nvidia.com/deeplearning/cudnn/backend/latest/reference/eula.html) |
 
-NVIDIA 與 Microsoft 隨附執行元件僅供搭配本應用程式運行。請遵守各供應商的授權、散布限制及當地適用法令，勿將個別專有元件抽出另行散布或逆向工程。下載及使用加速套件前請閱讀適用的 NVIDIA 條款。第三方元件依其各自的保證及責任限制提供。專案程式碼見 [GitHub](https://github.com/Clacy2k15/DinoYolo)。
+NVIDIA 與 Microsoft 隨附執行元件僅供搭配本應用程式運行。請遵守各供應商的授權、散布限制及當地適用法令。下載及使用加速套件前請閱讀適用的 NVIDIA 條款。第三方元件依其各自的保證及責任限制提供。專案程式碼見 [GitHub](https://github.com/Clacy2k15/DinoYolo)。
