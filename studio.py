@@ -16,7 +16,7 @@ from device import DEVICE, MODEL_DIR, gpu, native
 from dinoyolo_candidates import decode
 
 EXT = {".png",".jpg",".jpeg",".tif",".tiff",".bmp",".webp"}
-MODELS = {"D542":"加速版", "D452":"原版"}
+MODELS = {"D542":"最終版", "D452":"未優化版"}
 ALIASES = {"fast":"D542", "original":"D452"}
 ERROR_LABELS = {"image":"圖片異常", "oom":"顯存不足", "model":"模型錯誤", "upload":"上傳略過"}
 
