@@ -91,14 +91,15 @@ class R1Heads:
                 self.views[n]=(q["preprocess"],(packed(states[::2]),packed(states[1::2])))
 
     @torch.inference_mode()
-    def predict(self,old,folds,x,geo,context):
+    def predict(self,old,folds,x,geo,context,*,return_probs=False):
         """Return new labels and count of uncertain instances. Preserve input order within every view."""
         old=np.asarray(old)
         folds=np.asarray(folds)
         n=len(old)
         if old.shape!=(n,) or folds.shape!=(n,) or not all(len(a)==n for a in (x,geo,context)):
             raise ValueError("Mismatched ROI arrays")
-        if not n: return np.empty(0,dtype=int),0
+        if not n:
+            return (np.empty(0,dtype=int),0,np.empty(0,dtype=np.float32)) if return_probs else (np.empty(0,dtype=int),0)
         if not np.isin(folds,[1,2,3,4,5]).all() or not np.isin(old,np.arange(69)).all():
             raise ValueError("Unknown R1 fold or class")
         if not all(a.dtype==np.float32 and np.isfinite(a).all() for a in (x,geo,context)):
@@ -128,6 +129,8 @@ class R1Heads:
         active = (top!=old)&(support>=18)&(diff>=.1)
         labels = old.copy()
         if not active.any():
+            if return_probs:
+                return labels,0,avg[np.arange(n),labels].astype(np.float32)
             return labels,0
         pos = np.cumsum(active)-1
         votes = np.empty((active.sum(),24,12,69),np.float32)
@@ -146,4 +149,6 @@ class R1Heads:
             a = votes[pos[i]]
             if np.quantile(a[:,:,top[i]]-a[:,:,old[i]],.05)>0:
                 labels[i] = top[i]
+        if return_probs:
+            return labels,int(active.sum()),avg[np.arange(n),labels].astype(np.float32)
         return labels,int(active.sum())

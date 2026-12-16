@@ -413,14 +413,15 @@ function show(pos) {
   if (row.items.length) {
     const table = make("table", "");
     const header = table.createTHead().insertRow();
-    for (const name of ["編號", "產品 / 缺陷", "面積 (px)", "範圍 (左、上、右、下)"]) header.append(make("th", name));
+    for (const name of ["編號", "產品 / 缺陷", "分類信心度", "面積 (px)", "範圍 (左、上、右、下)"]) header.append(make("th", name));
     const body = table.createTBody();
     row.items.forEach((item, k) => {
       const tr = body.insertRow();
       tr.className = "defect-row";
       tr.title = "點擊自動縮放聚焦此缺陷";
       tr.onclick = () => focusBox(item.box, row.size);
-      for (const value of [k + 1, item.name, item.pixels.toLocaleString(), item.box.join(", ")]) tr.append(make("td", value));
+      const confText = item.confidence != null ? (item.confidence * 100).toFixed(1) + "%" : "—";
+      for (const value of [k + 1, item.name, confText, item.pixels.toLocaleString(), item.box.join(", ")]) tr.append(make("td", value));
     });
     $("instances").append(table);
   }

@@ -120,15 +120,20 @@ def analyze(engine,path,folder,source,*,profile=False,display_model=None):
         color=[(255,84,61),(32,212,180),(255,192,40),(82,149,255)][(i-1)%4]
         canvas[mask]=canvas[mask]*.57+np.array(color)*.43
         cv2.rectangle(canvas,(x,y),(r-1,b-1),color,thick)
-        text=f"{i}  "+item['name'].split('/')[-1]
+        conf=item.get("confidence")
+        conf_str=f" {conf*100:.1f}%" if conf is not None else ""
+        text=f"{i}  "+item['name'].split('/')[-1]+conf_str
         scale=max(.38,min(1.3,min(rgb.size)/1250))
         (tw,th),baseline=cv2.getTextSize(text,cv2.FONT_HERSHEY_SIMPLEX,scale,thick)
         left=max(0,min(x,rgb.width-tw-10))
         top=max(0,y-th-baseline-10)
         cv2.rectangle(canvas,(left,top),(left+tw+9,top+th+baseline+8),color,-1)
         cv2.putText(canvas,text,(left+4,top+th+3),cv2.FONT_HERSHEY_SIMPLEX,scale,(13,24,37),thick,cv2.LINE_AA)
-        items.append(dict(label=item["label"],name=item["name"],box=[x,y,r,b],
-                          pixels=int(mask.sum()),mask=filename))
+        entry=dict(label=item["label"],name=item["name"],box=[x,y,r,b],
+                   pixels=int(mask.sum()),mask=filename)
+        if conf is not None:
+            entry["confidence"]=round(float(conf),4)
+        items.append(entry)
     Image.fromarray(canvas).save(folder/"overlay.png")
     result=dict(model=display_model or pred["model"],source=source,folder=folder.name,size=list(rgb.size),
                 folds=pred["folds"],device=str(DEVICE),status=review,route=route,decision=gate,items=items,
@@ -157,7 +162,7 @@ def run_batch(engine,inputs,out,progress=None,*,profile=False,display_model=None
     results=[]
     with (out/"summary.csv").open("w",encoding="utf-8-sig",newline="") as stream:
         w=csv.writer(stream)
-        w.writerow(["index","source","model","status","route","count","labels",
+        w.writerow(["index","source","model","status","route","count","labels","confidences",
                     "stage1_ms","stage2_ms","total_ms","error_kind","error"])
         def write_row(i,row):
             source=row["source"]
@@ -165,8 +170,9 @@ def run_batch(engine,inputs,out,progress=None,*,profile=False,display_model=None
             err_kind=row.get("error_kind","")
             err_text=row.get("error","")
             safe_err="'"+err_text if err_text.lstrip().startswith(("=","+","-","@")) else err_text
+            confs=" | ".join(f"{v['confidence']*100:.1f}%" for v in row["items"] if v.get("confidence") is not None)
             w.writerow([i,safe,row["model"],row["status"],row["route"],len(row["items"]),
-                        " | ".join(v["name"] for v in row["items"]),
+                        " | ".join(v["name"] for v in row["items"]),confs,
                         row["stage1_ms"],row["stage2_ms"],row["total_ms"],err_kind,safe_err])
             stream.flush()
 

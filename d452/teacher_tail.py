@@ -120,6 +120,7 @@ class TeacherTail:
             net.load_state_dict(state)
             self.heads.append(net.eval().requires_grad_(False).to(DEVICE,memory_format=torch.channels_last))
         self.final = FinalModels(chain.gate.encoder,root)
+        self.last_confidences = []
 
     def close(self):
         self.final.close()
@@ -193,6 +194,7 @@ class TeacherTail:
         if len(plan)!=4 or plan[0]!=self.fold or any(v not in range(1,6) for v in plan):
             raise ValueError("Model configuration")
         if not regions.items and margin<1.5:
+            self.last_confidences = []
             return [],[],[]
         x,rgb = self.final.dense(image)
         z = (x.to(FAST_DTYPE)/18).contiguous(memory_format=torch.channels_last)
@@ -206,6 +208,7 @@ class TeacherTail:
         if mark:
             mark("refine")
         if not second:
+            self.last_confidences = []
             return first,second,[]
         rows = [v.record() for v in second]
         labels = [v.label for v in second]
@@ -213,5 +216,6 @@ class TeacherTail:
         if mark:
             mark("locator")
         desc = self.final.descriptors(np.asarray(image),image,rows)
-        new,_ = self.final.classifier.predict(labels,[self.fold]*len(labels),*desc)
+        new,_,confs = self.final.classifier.predict(labels,[self.fold]*len(labels),*desc,return_probs=True)
+        self.last_confidences = [float(c) for c in confs]
         return first,second,[Candidate(int(v),tuple(p)) for v,p in zip(new,masks,strict=True)]

@@ -68,6 +68,9 @@ class Engine:
             if observe:
                 observe("regions", region.items)
             _,_,final = self.tail.predict(image,region,score-self.gate.threshold,plan,mark=mark)
-            result["items"] = [dict(label=v.label,name=self.detector.labels[v.label],png=list(v.png)) for v in final]
+            confs = self.tail.last_confidences
+            result["items"] = [dict(label=v.label,name=self.detector.labels[v.label],
+                                    confidence=round(float(c),4),png=list(v.png))
+                               for v,c in zip(final,confs,strict=True)]
         result["has_instances"] = bool(result["items"])
         return result

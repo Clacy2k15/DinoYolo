@@ -97,7 +97,7 @@ def evaluate(groups,old,slots,compact=True,reference=None):
     for k in np.flatnonzero(need):
         a=mc[pos[k]]
         if np.quantile(a[:,:,top[k]]-a[:,:,old[k]],.10)>0:out[k]=top[k]
-    return out,int(active.sum()),err
+    return out,int(active.sum()),err,avg[np.arange(size),out].astype(np.float32)
 
 MANIFEST="ad7eda565bca1c2a590b603b36d6889f83a127daca857552ba5a610aad6e82d7"
 
@@ -124,14 +124,15 @@ class R1Heads:
             self.views[n]=(q["preprocess"],states)
 
     @torch.inference_mode()
-    def predict(self,old,folds,x,geo,context):
+    def predict(self,old,folds,x,geo,context,*,return_probs=False):
         """Return new labels and count of uncertain instances. Preserve input order within every view."""
         old=np.asarray(old)
         folds=np.asarray(folds)
         n=len(old)
         if old.shape!=(n,) or folds.shape!=(n,) or not all(len(a)==n for a in (x,geo,context)):
             raise ValueError("Mismatched ROI arrays")
-        if not n: return np.empty(0,dtype=int),0
+        if not n:
+            return (np.empty(0,dtype=int),0,np.empty(0,dtype=np.float32)) if return_probs else (np.empty(0,dtype=int),0)
         if not np.isin(folds,[1,2,3,4,5]).all() or not np.isin(old,np.arange(69)).all():
             raise ValueError("Unknown R1 fold or class")
         if not all(a.dtype==np.float32 and np.isfinite(a).all() for a in (x,geo,context)):
@@ -142,5 +143,7 @@ class R1Heads:
             if ids.size:
                 inputs=encode(params,x[ids],geo[ids],context[ids])
                 groups.append((states,inputs,ids))
-        labels,uncertain,_=evaluate(groups,old.astype(int),range(n),compact=True)
+        labels,uncertain,_,conf=evaluate(groups,old.astype(int),range(n),compact=True)
+        if return_probs:
+            return labels,uncertain,conf
         return labels,uncertain
