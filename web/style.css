@@ -51,6 +51,9 @@ textarea{display:block;margin:6px 0;width:100%;border:1px solid #999;border-radi
 .export{border-color:var(--ink);color:var(--ink);text-decoration:none}
 progress{width:100%;accent-color:var(--red);height:9px}
 #progress,#error{margin-bottom:20px;overflow-wrap:anywhere;font-size:14px}
+.retry-btn{width:100%;margin:-10px 0 20px;border-color:var(--red);color:var(--red);background:white}
+.retry-btn:hover:enabled{background:var(--red);border-color:var(--red);color:white}
+.err-tag{display:inline-block;padding:2px 8px;margin-right:8px;background:var(--red);color:white;font-size:12px;font-weight:700;vertical-align:1px}
 #counts,.legend,.batch-stats{grid-template-columns:repeat(3,1fr)}
 #counts{margin-bottom:12px;gap:6px}
 #counts .count-btn{text-align:left;padding:6px 8px;min-height:auto;border:1px solid transparent;background:var(--paper)}

@@ -1,5 +1,6 @@
 """Loopback-only Windows studio. One resident engine and one inference worker."""
 import argparse
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
 import gc
@@ -17,7 +18,8 @@ from urllib.parse import unquote
 import webbrowser
 
 from assets import verified
-from studio import ALIASES, MODELS, DEVICE, EXT, Image, collect, cv2, gpu, load_model, native, np, run_batch, tick, torch
+from studio import (ALIASES, MODELS, DEVICE, ERROR_LABELS, EXT, Image, classify_error,
+                    collect, cv2, gpu, load_model, native, np, run_batch, tick, torch)
 
 ROOT = Path(__file__).resolve().parent
 VERSIONS = {key: (code, MODELS[code]) for key, code in ALIASES.items()}
@@ -57,8 +59,8 @@ class Studio:
         self.pending = []
         self.upload_id = None
         device = torch.cuda.get_device_name(0) + (" · BF16" if native else " · FP32") if gpu else "CPU · FP32"
-        self.state = dict(device=device, model=None, busy=False, phase="idle", message="", error="",
-                          progress=0, batch=None, rows=[], stats=None)
+        self.state = dict(device=device, model=None, busy=False, phase="idle", warm_failed=False,
+                          message="", error="", progress=0, batch=None, rows=[], stats=None)
 
     def update(self, **values):
         with self.lock:
@@ -75,7 +77,7 @@ class Studio:
         if key == self.version:
             return
         name, label = VERSIONS[key]
-        self.update(model=None, phase="warming", message="載入並暖機中 · " + label)
+        self.update(model=None, phase="warming", warm_failed=False, message="載入並暖機中 · " + label)
         self.release()
         print(f"正在暖機 · {label} · {DEVICE}，CPU 模式可能需要數分鐘。", flush=True)
         self.engine = self.exit.enter_context(load_model(name))
@@ -85,15 +87,17 @@ class Studio:
         print(f"暖機完成 {elapsed/1000:.1f} s · 轉送 {result['decision']['forward']} · "
               f"實例 {len(result['items'])}", flush=True)
         self.version = key
-        self.update(model=key, message="")
+        self.update(model=key, warm_failed=False, message="")
 
     def upload(self, filename, body, batch):
         with self.lock:
             if self.state["phase"] == "running":
                 raise ValueError("請等待目前的檢測工作完成。")
             name = Path(filename).name
-            if Path(name).suffix.lower() not in EXT or not body:
-                raise ValueError("影像格式不支援或檔案為空。")
+            if Path(name).suffix.lower() not in EXT:
+                raise ValueError("影像格式不支援。")
+            if not body:
+                raise ValueError("檔案為空（0 bytes）。")
             if batch == "new":
                 for old, _ in self.pending:
                     old.unlink(missing_ok=True)
@@ -113,23 +117,39 @@ class Studio:
             if data.get("model") not in VERSIONS:
                 raise ValueError("請選取推論版本。")
             uploads = []
-            if not warm_only and "upload" in data:
-                if not self.pending or self.upload_id != data["upload"] or len(self.pending) != data.get("count"):
-                    raise ValueError("影像上傳未完成，請重試。")
-                uploads, self.pending, self.upload_id = self.pending, [], None
+            pre_skipped = []
+            if not warm_only:
+                raw_skipped = data.get("skipped") or []
+                if isinstance(raw_skipped, list):
+                    for item in raw_skipped[:2000]:
+                        if isinstance(item, dict) and item.get("source"):
+                            pre_skipped.append((Path(str(item["source"])).name, str(item.get("error") or "上傳略過")[:200]))
+                if "upload" in data:
+                    count = int(data.get("count") or 0)
+                    if count > 0:
+                        if not self.pending or self.upload_id != data["upload"] or len(self.pending) != count:
+                            raise ValueError("影像上傳未完成，請重試。")
+                        uploads, self.pending, self.upload_id = self.pending, [], None
+                    elif not pre_skipped:
+                        raise ValueError("請選取至少一張有效影像。")
             phase = "warming" if warm_only else "running"
-            self.update(busy=True, phase=phase, message="準備中", error="", progress=0)
-            self.worker.submit(self.job, data, warm_only, uploads)
+            self.update(busy=True, phase=phase, warm_failed=False, message="準備中", error="", progress=0)
+            self.worker.submit(self.job, data, warm_only, uploads, pre_skipped)
 
-    def job(self, data, warm_only, uploads):
+    def job(self, data, warm_only, uploads, pre_skipped):
         stage = None
+        in_warm = warm_only or self.version != data.get("model")
         try:
             key = data["model"]
             self.warm(key)
+            in_warm = False
             if warm_only:
                 return
             self.update(phase="running", message="讀取影像清單")
-            inputs = uploads or local_inputs(data.get("path", ""), data.get("recursive") is True)
+            if "upload" in data:
+                inputs = uploads
+            else:
+                inputs = local_inputs(data.get("path", ""), data.get("recursive") is True)
             token = secrets.token_hex(10)
             stage = self.root / token
             out = stage / "results"
@@ -141,20 +161,22 @@ class Studio:
 
             wall_start = time.perf_counter()
             rows = run_batch(self.engine, inputs, out, progress, profile=True,
-                             display_model=VERSIONS[key][1], skip_errors=True)
+                             display_model=VERSIONS[key][1], skip_errors=True, pre_skipped=pre_skipped)
             wall_ms = round((time.perf_counter() - wall_start) * 1000, 2)
             if self.stopping.is_set():
                 return
             ok_rows = [r for r in rows if r["status"] != "ERROR"]
-            err_count = len(rows) - len(ok_rows)
+            err_rows = [r for r in rows if r["status"] == "ERROR"]
             infer_ms = round(sum(r["total_ms"] for r in ok_rows), 2)
             avg_ms = round(infer_ms / len(ok_rows), 2) if ok_rows else 0.0
             fps = round(len(ok_rows) / (wall_ms / 1000), 2) if ok_rows and wall_ms > 0 else 0.0
             infer_fps = round(len(ok_rows) / (infer_ms / 1000), 2) if ok_rows and infer_ms > 0 else 0.0
+            by_kind = Counter(r.get("error_kind", "model") for r in err_rows)
             stats = dict(
                 total=len(rows),
                 succeeded=len(ok_rows),
-                failed=err_count,
+                failed=len(err_rows),
+                error_counts=dict(by_kind),
                 wall_ms=wall_ms,
                 infer_ms=infer_ms,
                 avg_ms=avg_ms,
@@ -163,7 +185,10 @@ class Studio:
             )
             self.update(message="整理結果", progress=1)
             shutil.make_archive(str(stage / "batch"), "zip", out)
-            notice = f"已略過 {err_count} 張異常或無法讀取的影像，其餘 {len(ok_rows)} 張已完成。" if err_count else ""
+            notice = ""
+            if err_rows:
+                parts = [f"{ERROR_LABELS.get(k, k)} {v}" for k, v in by_kind.items()]
+                notice = f"已完成 {len(ok_rows)} 張，另略過 {len(err_rows)} 張（{'、'.join(parts)}）。"
             with self.lock:
                 previous = self.batch
                 self.batch, stage = stage, None
@@ -174,12 +199,17 @@ class Studio:
             pass
         except Exception as exc:
             traceback.print_exc()
-            detail = str(exc) or "請確認影像可讀及裝置記憶體。"
-            for code, label in MODELS.items():
-                detail = detail.replace(code, label).replace(code.lower(), label)
-            self.update(error="檢測未完成。"+detail)
-            if self.version is None:
+            kind, detail = classify_error(exc)
+            if not detail:
+                detail = "請確認影像可讀及裝置記憶體。"
+            if in_warm or self.version is None:
                 self.release()
+                self.update(warm_failed=True, error="模型暖機失敗。" + detail)
+            else:
+                prefix = "檢測未完成。"
+                if kind == "oom":
+                    prefix = "顯存不足導致檢測未完成。"
+                self.update(error=prefix + detail)
         finally:
             if stage:
                 shutil.rmtree(stage, ignore_errors=True)
@@ -251,7 +281,8 @@ class Handler(BaseHTTPRequestHandler):
         if self.headers.get("Origin") != "http://" + server.host or self.headers.get("X-Studio") != "1":
             return self.reply({}, 403)
         size = int(self.headers.get("Content-Length", "-1"))
-        if not 0 <= size <= (200*1024**2 if endpoint == "upload" else 65536):
+        limit = 200 * 1024**2 if endpoint == "upload" else 262144
+        if not 0 <= size <= limit:
             return self.reply({"error": "單張上傳上限為 200 MB。"}, 413)
         body = self.rfile.read(size)
         if len(body) != size:

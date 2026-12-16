@@ -86,7 +86,8 @@ def _resume_paths():
     tag = MANIFEST["sha256"][:12]
     part = TARGET.parent / f".{NAME}.{tag}.part"
     state = TARGET.parent / f".{NAME}.{tag}.state.json"
-    return part, state
+    single = TARGET.parent / f".{NAME}.{tag}.single.part"
+    return part, state, single
 
 
 def _load_state(part_path, state_path, total, chunk_size):
@@ -119,31 +120,40 @@ def _save_state(state_path, total, chunk_size, completed):
 
 
 def _probe_range():
-    req = Request(URL, headers={"User-Agent": "DinoYolo/2.4", "Range": "bytes=0-0"})
-    with urlopen(req, timeout=30) as resp:
-        final_url = resp.url
-        if not final_url.startswith("https://"):
-            raise ValueError("Download redirected away from HTTPS")
-        if resp.status == 206:
-            cr = resp.headers.get("Content-Range", "")
-            if cr.startswith("bytes 0-0/") and int(cr.split("/", 1)[1]) == MANIFEST["size"]:
-                return final_url, True
-    return URL, False
-
-
-def _download_single(path, state_path):
-    total = MANIFEST["size"]
-    state_path.unlink(missing_ok=True)
+    """Return (resolved_url, supports_range). Raises OSError on network failure after retries."""
+    last_exc = None
     for attempt in range(3):
         try:
-            start = path.stat().st_size if path.exists() else 0
+            req = Request(URL, headers={"User-Agent": "DinoYolo/2.4", "Range": "bytes=0-0"})
+            with urlopen(req, timeout=30) as resp:
+                final_url = resp.url
+                if not final_url.startswith("https://"):
+                    raise ValueError("Download redirected away from HTTPS")
+                if resp.status == 206:
+                    cr = resp.headers.get("Content-Range", "")
+                    if cr.startswith("bytes 0-0/") and int(cr.split("/", 1)[1]) == MANIFEST["size"]:
+                        return final_url, True
+            return URL, False
+        except OSError as exc:
+            last_exc = exc
+            if attempt < 2:
+                time.sleep(2**attempt)
+    raise last_exc
+
+
+def _download_single(single_path):
+    """Single-stream fallback into its own file, never touching parallel .part/.state.json."""
+    total = MANIFEST["size"]
+    for attempt in range(3):
+        try:
+            start = single_path.stat().st_size if single_path.exists() else 0
             if start > total:
-                path.unlink()
+                single_path.unlink()
                 start = 0
-            if start == total and digest(path) == MANIFEST["sha256"]:
-                return
+            if start == total and digest(single_path) == MANIFEST["sha256"]:
+                return single_path
             if start == total:
-                path.unlink()
+                single_path.unlink()
                 start = 0
             t0 = time.monotonic()
             session_bytes = 0
@@ -158,7 +168,7 @@ def _download_single(path, state_path):
                     start = 0
                 elif not src.headers.get("Content-Range", "").startswith(f"bytes {start}-"):
                     raise ValueError("Unexpected byte range")
-                with path.open("ab" if start else "wb") as dst:
+                with single_path.open("ab" if start else "wb") as dst:
                     while block := src.read(2**20):
                         dst.write(block)
                         session_bytes += len(block)
@@ -168,40 +178,53 @@ def _download_single(path, state_path):
                         speed = session_bytes / max(time.monotonic() - t0, 0.1) / 1e6
                         print(f"\rDinoYolo  {done/total:4.0%}  {done/1e6:5.1f}/{total/1e6:.1f} MB  {speed:5.1f} MB/s", end="", flush=True)
             print()
-            if path.stat().st_size == total and digest(path) == MANIFEST["sha256"]:
-                return
-            if path.stat().st_size >= total:
-                path.unlink()
+            if single_path.stat().st_size == total and digest(single_path) == MANIFEST["sha256"]:
+                return single_path
+            if single_path.stat().st_size >= total:
+                single_path.unlink()
             raise OSError("Incomplete or corrupt download")
         except OSError:
             if attempt == 2:
                 raise
             time.sleep(2**attempt)
+    raise OSError("Download failed")
 
 
-def download(path, state_path):
+def download(path, state_path, single_path):
     total = MANIFEST["size"]
-    if path.is_file() and path.stat().st_size == total:
-        # Fast-path if a previous run finished downloading before extraction completed.
-        if state_path.is_file():
-            done_set = _load_state(path, state_path, total, CHUNK_SIZE)
-            if len(done_set) == (total + CHUNK_SIZE - 1) // CHUNK_SIZE:
-                if digest(path) == MANIFEST["sha256"]:
-                    print("DinoYolo  Reusing verified downloaded archive.", flush=True)
-                    return
-                path.unlink(missing_ok=True)
-                state_path.unlink(missing_ok=True)
+    completed = _load_state(path, state_path, total, CHUNK_SIZE)
+    num_chunks = (total + CHUNK_SIZE - 1) // CHUNK_SIZE
+
+    # Fast-path if a previous run already finished downloading before extraction completed.
+    if len(completed) == num_chunks and path.is_file() and path.stat().st_size == total:
+        if digest(path) == MANIFEST["sha256"]:
+            print("DinoYolo  Reusing verified downloaded archive.", flush=True)
+            return path
+        path.unlink(missing_ok=True)
+        state_path.unlink(missing_ok=True)
+        completed = set()
+    if single_path.is_file() and single_path.stat().st_size == total and digest(single_path) == MANIFEST["sha256"]:
+        print("DinoYolo  Reusing verified downloaded archive.", flush=True)
+        return single_path
 
     try:
         resolved_url, supports_range = _probe_range()
     except OSError:
+        # Network probe failed. Never wipe saved parallel chunk state!
+        if completed:
+            print(
+                f"DinoYolo  Network unavailable; preserved {len(completed)}/{num_chunks} downloaded parts for resume.",
+                flush=True,
+            )
+            raise
         supports_range = False
         resolved_url = URL
+
     if not supports_range or total < CHUNK_SIZE * 2:
-        return _download_single(path, state_path)
+        # Download into isolated single_path so existing parallel .part/.state.json are preserved if interrupted.
+        return _download_single(single_path)
 
     ranges = [(i, s, min(s + CHUNK_SIZE - 1, total - 1)) for i, s in enumerate(range(0, total, CHUNK_SIZE))]
-    completed = _load_state(path, state_path, total, CHUNK_SIZE)
     if not completed:
         with path.open("wb") as f:
             f.truncate(total)
@@ -278,10 +301,16 @@ def download(path, state_path):
         path.unlink(missing_ok=True)
         state_path.unlink(missing_ok=True)
         raise OSError("Incomplete or corrupt parallel download")
+    return path
 
 
 def _cleanup_parts():
-    for pattern in (f".{NAME}.*.part", f".{NAME}.*.state.json", f".{NAME}.*.state.tmp"):
+    for pattern in (
+        f".{NAME}.*.part",
+        f".{NAME}.*.single.part",
+        f".{NAME}.*.state.json",
+        f".{NAME}.*.state.tmp",
+    ):
         for p in TARGET.parent.glob(pattern):
             p.unlink(missing_ok=True)
 
@@ -292,7 +321,7 @@ def ensure(*, full_check=False):
         print("DinoYolo models verified.", flush=True)
         return
     TARGET.parent.mkdir(parents=True, exist_ok=True)
-    part_path, state_path = _resume_paths()
+    part_path, state_path, single_path = _resume_paths()
     with tempfile.TemporaryDirectory(dir=TARGET.parent) as tmp:
         tmp = Path(tmp)
         archive = ROOT / NAME
@@ -311,8 +340,7 @@ def ensure(*, full_check=False):
             print("Verified models copied into DinoYolo-models.", flush=True)
             return
         if not archive.exists():
-            archive = part_path
-            download(part_path, state_path)
+            archive = download(part_path, state_path, single_path)
         elif digest(archive) != MANIFEST["sha256"]:
             raise ValueError("Invalid local model archive. Check or remove " + str(archive))
         with zipfile.ZipFile(archive) as z:

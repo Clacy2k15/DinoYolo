@@ -18,6 +18,24 @@ from dinoyolo_candidates import decode
 EXT = {".png",".jpg",".jpeg",".tif",".tiff",".bmp",".webp"}
 MODELS = {"D542":"加速版", "D452":"原版"}
 ALIASES = {"fast":"D542", "original":"D452"}
+ERROR_LABELS = {"image":"圖片異常", "oom":"顯存不足", "model":"模型錯誤", "upload":"上傳略過"}
+
+
+class ImageInputError(ValueError):
+    """Raised when an input image cannot be opened, decoded, or exceeds size limits."""
+
+
+def classify_error(exc):
+    raw = str(exc).strip() or exc.__class__.__name__
+    for code, label in MODELS.items():
+        raw = raw.replace(code, label).replace(code.lower(), label)
+    if isinstance(exc, ImageInputError):
+        return "image", raw
+    oom_types = (MemoryError, getattr(torch.cuda, "OutOfMemoryError", MemoryError))
+    if isinstance(exc, oom_types) or "out of memory" in raw.lower():
+        return "oom", "GPU 顯存或系統記憶體不足，請改用 run_cpu.bat 或減少影像解析度。"
+    return "model", raw
+
 
 def collect(path,recursive=True):
     path = Path(path)
@@ -55,10 +73,15 @@ def tick():
     return time.perf_counter()*1000
 
 def analyze(engine,path,folder,source,*,profile=False,display_model=None):
-    with Image.open(path) as im:
-        if im.width*im.height > 40000000:
-            raise ValueError("單張影像超過 4,000 萬像素")
-        rgb=im.convert("RGB")
+    try:
+        with Image.open(path) as im:
+            if im.width*im.height > 40000000:
+                raise ImageInputError("單張影像超過 4,000 萬像素")
+            rgb=im.convert("RGB")
+    except ImageInputError:
+        raise
+    except Exception as exc:
+        raise ImageInputError(f"影像損壞或無法解碼（{exc}）") from exc
     times={}
     heat=[]
     parts={}
@@ -116,26 +139,37 @@ def analyze(engine,path,folder,source,*,profile=False,display_model=None):
     (folder/"result.json").write_text(json.dumps(result,ensure_ascii=False,allow_nan=False,indent=2),encoding="utf8")
     return result
 
-def _error_row(index,source,exc,display_model):
-    detail = str(exc).strip() or exc.__class__.__name__
-    for code,label in MODELS.items():
-        detail = detail.replace(code,label).replace(code.lower(),label)
+def make_error_row(index,source,kind,detail,display_model):
     return dict(
         index=index,model=display_model or "",source=source,folder=None,size=[0,0],folds=[],
         device=str(DEVICE),status="ERROR",route="ERROR",
         decision=dict(stage1_ng=False,forward=False,score=0.0,threshold=0.0,peak=None),
-        items=[],stage1_ms=0.0,stage2_ms=0.0,total_ms=0.0,error=detail)
+        items=[],stage1_ms=0.0,stage2_ms=0.0,total_ms=0.0,
+        error_kind=kind,error=detail)
 
-def run_batch(engine,inputs,out,progress=None,*,profile=False,display_model=None,skip_errors=False):
+def run_batch(engine,inputs,out,progress=None,*,profile=False,display_model=None,skip_errors=False,pre_skipped=None):
     """inputs consists of (path, display name) pairs. Filenames never affect inference."""
-    if not inputs:
+    pre_skipped = list(pre_skipped or [])
+    if not inputs and not pre_skipped:
         raise ValueError("找不到可檢測的影像")
     out=Path(out)
     out.mkdir(parents=True,exist_ok=False)
     results=[]
     with (out/"summary.csv").open("w",encoding="utf-8-sig",newline="") as stream:
         w=csv.writer(stream)
-        w.writerow(["index","source","model","status","route","count","labels","stage1_ms","stage2_ms","total_ms","error"])
+        w.writerow(["index","source","model","status","route","count","labels",
+                    "stage1_ms","stage2_ms","total_ms","error_kind","error"])
+        def write_row(i,row):
+            source=row["source"]
+            safe="'"+source if source.lstrip().startswith(("=","+","-","@")) else source
+            err_kind=row.get("error_kind","")
+            err_text=row.get("error","")
+            safe_err="'"+err_text if err_text.lstrip().startswith(("=","+","-","@")) else err_text
+            w.writerow([i,safe,row["model"],row["status"],row["route"],len(row["items"]),
+                        " | ".join(v["name"] for v in row["items"]),
+                        row["stage1_ms"],row["stage2_ms"],row["total_ms"],err_kind,safe_err])
+            stream.flush()
+
         for i,(path,source) in enumerate(inputs,1):
             if progress:
                 progress(i,len(inputs),source)
@@ -152,14 +186,22 @@ def run_batch(engine,inputs,out,progress=None,*,profile=False,display_model=None
                 shutil.rmtree(item_dir,ignore_errors=True)
                 if not skip_errors:
                     raise
-                row=_error_row(i,source,exc,display_model)
+                kind,detail=classify_error(exc)
+                if kind in ("oom","model"):
+                    gc.collect()
+                    if gpu:
+                        torch.cuda.empty_cache()
+                row=make_error_row(i,source,kind,detail,display_model)
             results.append(row)
-            safe="'"+source if source.lstrip().startswith(("=","+","-","@")) else source
-            err_text=row.get("error","")
-            safe_err="'"+err_text if err_text.lstrip().startswith(("=","+","-","@")) else err_text
-            w.writerow([i,safe,row["model"],row["status"],row["route"],len(row["items"]),
-                        " | ".join(v["name"] for v in row["items"]),row["stage1_ms"],row["stage2_ms"],row["total_ms"],safe_err])
-            stream.flush()
+            write_row(i,row)
+
+        base_idx=len(inputs)
+        for offset,(source,reason) in enumerate(pre_skipped,1):
+            idx=base_idx+offset
+            row=make_error_row(idx,source,"upload",reason,display_model)
+            results.append(row)
+            write_row(idx,row)
+
     (out/"summary.json").write_text(json.dumps(results,ensure_ascii=False,indent=2),encoding="utf8")
     return results
 

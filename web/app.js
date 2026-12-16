@@ -5,6 +5,8 @@ const tabs = [...document.querySelectorAll("#viewTabs button")];
 const frames = [...document.querySelectorAll(".frame[data-zoom]")];
 const zoomImgs = [$("input"), $("processed")];
 const statusNames = {OK:"正常", NG:"檢出缺陷", REVIEW:"待複查", ERROR:"異常略過"};
+const errorKindNames = {image:"圖片異常", oom:"顯存不足", model:"模型錯誤", upload:"上傳略過"};
+const MAX_UPLOAD_BYTES = 200 * 1024 * 1024;
 const filterOrder = [
   ["ALL", "全部"],
   ["NG", "檢出缺陷"],
@@ -22,7 +24,7 @@ const make = (tag,text) => {
 };
 
 let rows = [], visibleIndices = [], files = [], batch, activeFilter = "ALL";
-let currentRowIndex = 0, view = 0, busy = false, phase = "warming", modelReady = false, stopped = false;
+let currentRowIndex = 0, view = 0, busy = false, phase = "warming", modelReady = false, warmFailed = false, stopped = false;
 
 // Synchronized zoom & pan state (tx, ty are normalized fractions of container width/height)
 const zoom = {scale: 1, tx: 0, ty: 0, min: 1, max: 12};
@@ -162,9 +164,11 @@ function ready() {
   $("inputFields").disabled = running || stopped;
   const hasInput = pathMode ? !!$("path").value.trim() : files.length > 0;
   $("run").disabled = busy || !modelReady || !hasInput || stopped;
+  $("retryWarm").hidden = busy || stopped || !(warmFailed || !modelReady);
   const label = $("run").querySelector(".run-label");
   if (running) label.textContent = "檢測進行中…";
-  else if (busy || !modelReady) label.textContent = "模型暖機中（可先選圖）";
+  else if (busy) label.textContent = "模型暖機中（可先選圖）";
+  else if (warmFailed || !modelReady) label.textContent = "暖機失敗，請重新嘗試";
   else label.textContent = "開始檢測";
   $("modelNote").textContent = selected("model")==="fast"
     ? "共用特徵與批次分類，適合日常檢測。" : "分開處理主視野與輔助視野，逐頭分類。";
@@ -191,25 +195,43 @@ $("path").oninput = ready;
 document.querySelectorAll("input[name=source]").forEach(el => el.onchange=ready);
 document.querySelectorAll("input[name=model]").forEach(el => el.onchange=()=>work("warm"));
 $("run").onclick = () => work("run");
+$("retryWarm").onclick = () => work("warm");
 
 async function work(action) {
   if (busy || stopped) return;
   busy = true;
   phase = action === "run" ? "running" : "warming";
-  if (action === "warm") modelReady = false;
+  if (action === "warm") { modelReady = false; warmFailed = false; }
   ready();
   if (action) error("");
   try {
     const data = {model:selected("model")};
     if (action==="run") {
       if (selected("source")==="files") {
-        data.count=files.length;
-        data.upload="new";
+        const skipped = [];
+        let uploadToken = "new";
+        let uploadedCount = 0;
         for (const [i,file] of files.entries()) {
           progress("準備影像 "+(i+1)+" / "+files.length,i/files.length);
-          const result=await api("upload",file,{"X-Name":encodeURIComponent(file.name),"X-Batch":data.upload});
-          data.upload=result.token;
+          if (file.size === 0) {
+            skipped.push({source: file.name, error: "檔案為空（0 bytes）。"});
+            continue;
+          }
+          if (file.size > MAX_UPLOAD_BYTES) {
+            skipped.push({source: file.name, error: "單檔超過 200 MB 上限。"});
+            continue;
+          }
+          try {
+            const result=await api("upload",file,{"X-Name":encodeURIComponent(file.name),"X-Batch":uploadToken});
+            uploadToken=result.token;
+            uploadedCount++;
+          } catch (uploadErr) {
+            skipped.push({source: file.name, error: uploadErr.message || "上傳失敗。"});
+          }
         }
+        data.upload = uploadedCount > 0 ? uploadToken : "none";
+        data.count = uploadedCount;
+        if (skipped.length) data.skipped = skipped;
       } else {
         data.path=$("path").value;
         data.recursive=$("recursive").checked;
@@ -223,6 +245,7 @@ async function work(action) {
       $("device").textContent=s.device;
       phase = s.phase || (s.busy ? phase : "idle");
       modelReady = !!s.model;
+      warmFailed = !!s.warm_failed;
       ready();
       if (!s.busy) {
         if (s.model) document.querySelector('input[value="'+s.model+'"]').checked=true;
@@ -234,7 +257,10 @@ async function work(action) {
       await delay(400);
     }
   } catch (e) {
-    if (!stopped) error(e.message==="Failed to fetch" ? "無法連線至本機服務，請確認啟動視窗。" : e.message);
+    if (!stopped) {
+      if (!modelReady) warmFailed = true;
+      error(e.message==="Failed to fetch" ? "無法連線至本機服務，請確認啟動視窗。" : e.message);
+    }
   } finally {
     progress("");
     busy = false;
@@ -354,10 +380,14 @@ function show(pos) {
   $("status").dataset.status = row.status;
 
   if (row.status === "ERROR") {
-    $("detail").textContent = "此影像異常已略過，其餘成功結果已保留";
+    const kindName = errorKindNames[row.error_kind] || "異常略過";
+    $("status").textContent = "ERROR　" + kindName;
+    $("detail").textContent = "已略過此筆，其餘成功結果已保留";
     $("total").textContent = "—";
     $("errorRow").hidden = false;
-    $("errorRow").textContent = `檔案「${row.source}」無法完成檢測：${row.error || "檔案損壞或格式錯誤"}`;
+    const tag = make("span", kindName);
+    tag.className = "err-tag";
+    $("errorRow").replaceChildren(tag, document.createTextNode(`檔案「${row.source}」：${row.error || "未知錯誤"}`));
     $("viewTabs").hidden = true;
     $("views").hidden = true;
     $("diagram").hidden = true;
