@@ -1,4 +1,4 @@
-"""Fetch and verify model data with parallel Range downloads and fast local stamp."""
+"""Fetch and verify model data with cross-session resumable parallel Range downloads and fast local stamp."""
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from urllib.request import Request, urlopen
@@ -30,8 +30,8 @@ def digest(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-def write_stamp(directory=TARGET):
-    directory = Path(directory).resolve()
+def write_stamp(directory=None):
+    directory = Path(TARGET if directory is None else directory).resolve()
     entries = {}
     for key in MANIFEST["files"]:
         p = directory / key
@@ -67,8 +67,8 @@ def _stamp_valid(directory):
     return True
 
 
-def verified(directory=TARGET, *, fast=True):
-    directory = Path(directory).resolve()
+def verified(directory=None, *, fast=True):
+    directory = Path(TARGET if directory is None else directory).resolve()
     if fast and _stamp_valid(directory):
         return True
     for key, expected in MANIFEST["files"].items():
@@ -82,8 +82,44 @@ def verified(directory=TARGET, *, fast=True):
     return True
 
 
+def _resume_paths():
+    tag = MANIFEST["sha256"][:12]
+    part = TARGET.parent / f".{NAME}.{tag}.part"
+    state = TARGET.parent / f".{NAME}.{tag}.state.json"
+    return part, state
+
+
+def _load_state(part_path, state_path, total, chunk_size):
+    if not part_path.is_file() or part_path.stat().st_size != total or not state_path.is_file():
+        return set()
+    try:
+        data = json.loads(state_path.read_bytes())
+    except (OSError, ValueError):
+        return set()
+    if (
+        data.get("sha256") != MANIFEST["sha256"]
+        or data.get("size") != total
+        or data.get("chunk_size") != chunk_size
+    ):
+        return set()
+    max_idx = (total + chunk_size - 1) // chunk_size
+    return {int(i) for i in data.get("done", []) if isinstance(i, int) and 0 <= i < max_idx}
+
+
+def _save_state(state_path, total, chunk_size, completed):
+    payload = {
+        "sha256": MANIFEST["sha256"],
+        "size": total,
+        "chunk_size": chunk_size,
+        "done": sorted(completed),
+    }
+    tmp = state_path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(payload, separators=(",", ":")), encoding="utf-8")
+    tmp.replace(state_path)
+
+
 def _probe_range():
-    req = Request(URL, headers={"User-Agent": "DinoYolo/2.3", "Range": "bytes=0-0"})
+    req = Request(URL, headers={"User-Agent": "DinoYolo/2.4", "Range": "bytes=0-0"})
     with urlopen(req, timeout=30) as resp:
         final_url = resp.url
         if not final_url.startswith("https://"):
@@ -95,15 +131,26 @@ def _probe_range():
     return URL, False
 
 
-def _download_single(path):
+def _download_single(path, state_path):
     total = MANIFEST["size"]
-    t0 = time.monotonic()
+    state_path.unlink(missing_ok=True)
     for attempt in range(3):
         try:
             start = path.stat().st_size if path.exists() else 0
-            headers = {"User-Agent": "DinoYolo/2.3"}
+            if start > total:
+                path.unlink()
+                start = 0
+            if start == total and digest(path) == MANIFEST["sha256"]:
+                return
+            if start == total:
+                path.unlink()
+                start = 0
+            t0 = time.monotonic()
+            session_bytes = 0
+            headers = {"User-Agent": "DinoYolo/2.4"}
             if start:
                 headers["Range"] = f"bytes={start}-"
+                print(f"DinoYolo  Resuming from {start/1e6:.1f}/{total/1e6:.1f} MB ({start/total:.0%})", flush=True)
             with urlopen(Request(URL, headers=headers), timeout=120) as src:
                 if not src.url.startswith("https://"):
                     raise ValueError("Download redirected away from HTTPS")
@@ -114,10 +161,11 @@ def _download_single(path):
                 with path.open("ab" if start else "wb") as dst:
                     while block := src.read(2**20):
                         dst.write(block)
+                        session_bytes += len(block)
                         done = dst.tell()
                         if done > total:
                             raise ValueError("Download exceeds expected size")
-                        speed = done / max(time.monotonic() - t0, 0.1) / 1e6
+                        speed = session_bytes / max(time.monotonic() - t0, 0.1) / 1e6
                         print(f"\rDinoYolo  {done/total:4.0%}  {done/1e6:5.1f}/{total/1e6:.1f} MB  {speed:5.1f} MB/s", end="", flush=True)
             print()
             if path.stat().st_size == total and digest(path) == MANIFEST["sha256"]:
@@ -131,32 +179,56 @@ def _download_single(path):
             time.sleep(2**attempt)
 
 
-def download(path):
+def download(path, state_path):
     total = MANIFEST["size"]
+    if path.is_file() and path.stat().st_size == total:
+        # Fast-path if a previous run finished downloading before extraction completed.
+        if state_path.is_file():
+            done_set = _load_state(path, state_path, total, CHUNK_SIZE)
+            if len(done_set) == (total + CHUNK_SIZE - 1) // CHUNK_SIZE:
+                if digest(path) == MANIFEST["sha256"]:
+                    print("DinoYolo  Reusing verified downloaded archive.", flush=True)
+                    return
+                path.unlink(missing_ok=True)
+                state_path.unlink(missing_ok=True)
+
     try:
         resolved_url, supports_range = _probe_range()
     except OSError:
         supports_range = False
         resolved_url = URL
     if not supports_range or total < CHUNK_SIZE * 2:
-        return _download_single(path)
+        return _download_single(path, state_path)
 
-    with path.open("wb") as f:
-        f.truncate(total)
+    ranges = [(i, s, min(s + CHUNK_SIZE - 1, total - 1)) for i, s in enumerate(range(0, total, CHUNK_SIZE))]
+    completed = _load_state(path, state_path, total, CHUNK_SIZE)
+    if not completed:
+        with path.open("wb") as f:
+            f.truncate(total)
+        _save_state(state_path, total, CHUNK_SIZE, completed)
 
-    ranges = [(s, min(s + CHUNK_SIZE - 1, total - 1)) for s in range(0, total, CHUNK_SIZE)]
+    pending = [item for item in ranges if item[0] not in completed]
+    resumed_bytes = sum(e - s + 1 for i, s, e in ranges if i in completed)
+    if resumed_bytes:
+        print(
+            f"DinoYolo  Resuming download from {resumed_bytes/1e6:.1f}/{total/1e6:.1f} MB "
+            f"({resumed_bytes/total:.0%}, {len(pending)} parts remaining)",
+            flush=True,
+        )
+
     lock = threading.Lock()
-    done = [0]
+    done = [resumed_bytes]
+    session_bytes = [0]
     t0 = time.monotonic()
     last_print = [0.0]
 
-    def fetch_part(start, end):
+    def fetch_part(idx, start, end):
         expected = end - start + 1
         target_url = resolved_url
         for attempt in range(4):
             written = 0
             try:
-                req = Request(target_url, headers={"User-Agent": "DinoYolo/2.3", "Range": f"bytes={start}-{end}"})
+                req = Request(target_url, headers={"User-Agent": "DinoYolo/2.4", "Range": f"bytes={start}-{end}"})
                 with urlopen(req, timeout=60) as resp:
                     if not resp.url.startswith("https://"):
                         raise ValueError("Download redirected away from HTTPS")
@@ -169,41 +241,58 @@ def download(path):
                             written += len(block)
                             with lock:
                                 done[0] += len(block)
+                                session_bytes[0] += len(block)
                                 now = time.monotonic()
                                 if now - last_print[0] >= 0.25 or done[0] >= total:
                                     last_print[0] = now
-                                    speed = done[0] / max(now - t0, 0.1) / 1e6
+                                    speed = session_bytes[0] / max(now - t0, 0.1) / 1e6
                                     print(
                                         f"\rDinoYolo  {done[0]/total:4.0%}  {done[0]/1e6:5.1f}/{total/1e6:.1f} MB  {speed:5.1f} MB/s",
                                         end="",
                                         flush=True,
                                     )
+                        out.flush()
                 if written != expected:
                     raise OSError(f"Short read {written} != {expected}")
+                with lock:
+                    completed.add(idx)
+                    _save_state(state_path, total, CHUNK_SIZE, completed)
                 return
             except OSError:
                 with lock:
                     done[0] -= written
+                    session_bytes[0] = max(0, session_bytes[0] - written)
                 if attempt == 3:
                     raise
                 target_url = URL
                 time.sleep(1.5**attempt)
 
-    with ThreadPoolExecutor(max_workers=WORKERS) as pool:
-        futures = [pool.submit(fetch_part, s, e) for s, e in ranges]
-        for fut in as_completed(futures):
-            fut.result()
-    print()
+    if pending:
+        with ThreadPoolExecutor(max_workers=WORKERS) as pool:
+            futures = [pool.submit(fetch_part, i, s, e) for i, s, e in pending]
+            for fut in as_completed(futures):
+                fut.result()
+        print()
+
     if path.stat().st_size != total or digest(path) != MANIFEST["sha256"]:
         path.unlink(missing_ok=True)
+        state_path.unlink(missing_ok=True)
         raise OSError("Incomplete or corrupt parallel download")
+
+
+def _cleanup_parts():
+    for pattern in (f".{NAME}.*.part", f".{NAME}.*.state.json", f".{NAME}.*.state.tmp"):
+        for p in TARGET.parent.glob(pattern):
+            p.unlink(missing_ok=True)
 
 
 def ensure(*, full_check=False):
     if verified(fast=not full_check):
+        _cleanup_parts()
         print("DinoYolo models verified.", flush=True)
         return
     TARGET.parent.mkdir(parents=True, exist_ok=True)
+    part_path, state_path = _resume_paths()
     with tempfile.TemporaryDirectory(dir=TARGET.parent) as tmp:
         tmp = Path(tmp)
         archive = ROOT / NAME
@@ -218,11 +307,12 @@ def ensure(*, full_check=False):
             if not verified(stage, fast=False):
                 raise ValueError("Model migration failed verification")
             stage.rename(TARGET)
+            _cleanup_parts()
             print("Verified models copied into DinoYolo-models.", flush=True)
             return
         if not archive.exists():
-            archive = tmp / NAME
-            download(archive)
+            archive = part_path
+            download(part_path, state_path)
         elif digest(archive) != MANIFEST["sha256"]:
             raise ValueError("Invalid local model archive. Check or remove " + str(archive))
         with zipfile.ZipFile(archive) as z:
@@ -248,6 +338,7 @@ def ensure(*, full_check=False):
             write_stamp(TARGET)
         else:
             stage.rename(TARGET)
+    _cleanup_parts()
     print("DinoYolo models ready.", flush=True)
 
 

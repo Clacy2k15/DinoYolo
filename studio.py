@@ -6,6 +6,7 @@ import csv
 import gc
 import json
 import os
+import shutil
 import time
 import cv2
 import numpy as np
@@ -24,7 +25,8 @@ def collect(path,recursive=True):
         return [path]
     if not path.is_dir():
         raise ValueError("找不到影像或資料夾")
-    excluded={"ground_truth","masks","annotations","binary_masks","gt_masks",".ipynb_checkpoints"}
+    excluded={"ground_truth","masks","annotations","binary_masks","gt_masks",
+              "instance_masks","ad_binary_masks",".ipynb_checkpoints"}
     paths = path.rglob("*") if recursive else path.iterdir()
     return sorted(p for p in paths if p.is_file() and p.suffix.lower() in EXT
                   and not excluded.intersection(s.lower() for s in p.relative_to(path).parts[:-1]))
@@ -105,8 +107,8 @@ def analyze(engine,path,folder,source,*,profile=False,display_model=None):
         items.append(dict(label=item["label"],name=item["name"],box=[x,y,r,b],
                           pixels=int(mask.sum()),mask=filename))
     Image.fromarray(canvas).save(folder/"overlay.png")
-    result=dict(model=display_model or pred["model"],source=source,size=list(rgb.size),folds=pred["folds"],
-                device=str(DEVICE),status=review,route=route,decision=gate,items=items,
+    result=dict(model=display_model or pred["model"],source=source,folder=folder.name,size=list(rgb.size),
+                folds=pred["folds"],device=str(DEVICE),status=review,route=route,decision=gate,items=items,
                 stage1_ms=round(times["gate"]-start,2),stage2_ms=round(end-times["gate"],2) if gate["forward"] else 0,
                 total_ms=round(end-start,2))
     if profile:
@@ -114,7 +116,17 @@ def analyze(engine,path,folder,source,*,profile=False,display_model=None):
     (folder/"result.json").write_text(json.dumps(result,ensure_ascii=False,allow_nan=False,indent=2),encoding="utf8")
     return result
 
-def run_batch(engine,inputs,out,progress=None,*,profile=False,display_model=None):
+def _error_row(index,source,exc,display_model):
+    detail = str(exc).strip() or exc.__class__.__name__
+    for code,label in MODELS.items():
+        detail = detail.replace(code,label).replace(code.lower(),label)
+    return dict(
+        index=index,model=display_model or "",source=source,folder=None,size=[0,0],folds=[],
+        device=str(DEVICE),status="ERROR",route="ERROR",
+        decision=dict(stage1_ng=False,forward=False,score=0.0,threshold=0.0,peak=None),
+        items=[],stage1_ms=0.0,stage2_ms=0.0,total_ms=0.0,error=detail)
+
+def run_batch(engine,inputs,out,progress=None,*,profile=False,display_model=None,skip_errors=False):
     """inputs consists of (path, display name) pairs. Filenames never affect inference."""
     if not inputs:
         raise ValueError("找不到可檢測的影像")
@@ -123,17 +135,30 @@ def run_batch(engine,inputs,out,progress=None,*,profile=False,display_model=None
     results=[]
     with (out/"summary.csv").open("w",encoding="utf-8-sig",newline="") as stream:
         w=csv.writer(stream)
-        w.writerow(["index","source","model","status","route","count","labels","stage1_ms","stage2_ms","total_ms"])
+        w.writerow(["index","source","model","status","route","count","labels","stage1_ms","stage2_ms","total_ms","error"])
         for i,(path,source) in enumerate(inputs,1):
             if progress:
                 progress(i,len(inputs),source)
             else:
                 print(f"[{i}/{len(inputs)}] {source}",flush=True)
-            row=analyze(engine,path,out/f"{i:04d}",source,profile=profile,display_model=display_model)
+            item_dir = out/f"{i:04d}"
+            try:
+                row=analyze(engine,path,item_dir,source,profile=profile,display_model=display_model)
+                row["index"]=i
+            except (InterruptedError,KeyboardInterrupt):
+                shutil.rmtree(item_dir,ignore_errors=True)
+                raise
+            except Exception as exc:
+                shutil.rmtree(item_dir,ignore_errors=True)
+                if not skip_errors:
+                    raise
+                row=_error_row(i,source,exc,display_model)
             results.append(row)
             safe="'"+source if source.lstrip().startswith(("=","+","-","@")) else source
+            err_text=row.get("error","")
+            safe_err="'"+err_text if err_text.lstrip().startswith(("=","+","-","@")) else err_text
             w.writerow([i,safe,row["model"],row["status"],row["route"],len(row["items"]),
-                        " | ".join(v["name"] for v in row["items"]),row["stage1_ms"],row["stage2_ms"],row["total_ms"]])
+                        " | ".join(v["name"] for v in row["items"]),row["stage1_ms"],row["stage2_ms"],row["total_ms"],safe_err])
             stream.flush()
     (out/"summary.json").write_text(json.dumps(results,ensure_ascii=False,indent=2),encoding="utf8")
     return results
@@ -144,6 +169,7 @@ if __name__=="__main__":
     parser.add_argument("--input",type=Path,required=True)
     parser.add_argument("--out",type=Path,required=True)
     parser.add_argument("--flat",action="store_true")
+    parser.add_argument("--skip-errors",action="store_true")
     a=parser.parse_args()
     paths=collect(a.input,not a.flat)
     if not paths:parser.error("No supported input images")
@@ -152,5 +178,5 @@ if __name__=="__main__":
     print(MODELS[key],DEVICE,len(paths),"images",flush=True)
     with load_model(key) as model:
         results=run_batch(model,[(p,p.name if a.input.is_file() else str(p.relative_to(a.input))) for p in paths],
-                          a.out,display_model=MODELS[key] if a.model in ALIASES else None)
+                          a.out,display_model=MODELS[key] if a.model in ALIASES else None,skip_errors=a.skip_errors)
     print("Completed",len(results),flush=True)

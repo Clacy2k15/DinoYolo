@@ -1,7 +1,7 @@
 """Loopback-only Windows studio. One resident engine and one inference worker."""
 import argparse
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import ExitStack, nullcontext
+from contextlib import ExitStack
 import gc
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
@@ -11,6 +11,7 @@ import secrets
 import shutil
 import tempfile
 import threading
+import time
 import traceback
 from urllib.parse import unquote
 import webbrowser
@@ -56,8 +57,8 @@ class Studio:
         self.pending = []
         self.upload_id = None
         device = torch.cuda.get_device_name(0) + (" · BF16" if native else " · FP32") if gpu else "CPU · FP32"
-        self.state = dict(device=device, model=None, busy=False, message="", error="", progress=0,
-                          batch=None, rows=[])
+        self.state = dict(device=device, model=None, busy=False, phase="idle", message="", error="",
+                          progress=0, batch=None, rows=[], stats=None)
 
     def update(self, **values):
         with self.lock:
@@ -74,7 +75,7 @@ class Studio:
         if key == self.version:
             return
         name, label = VERSIONS[key]
-        self.update(model=None, message="載入並暖機中 · " + label)
+        self.update(model=None, phase="warming", message="載入並暖機中 · " + label)
         self.release()
         print(f"正在暖機 · {label} · {DEVICE}，CPU 模式可能需要數分鐘。", flush=True)
         self.engine = self.exit.enter_context(load_model(name))
@@ -88,8 +89,8 @@ class Studio:
 
     def upload(self, filename, body, batch):
         with self.lock:
-            if self.state["busy"]:
-                raise ValueError("請等待目前的工作完成。")
+            if self.state["phase"] == "running":
+                raise ValueError("請等待目前的檢測工作完成。")
             name = Path(filename).name
             if Path(name).suffix.lower() not in EXT or not body:
                 raise ValueError("影像格式不支援或檔案為空。")
@@ -116,7 +117,8 @@ class Studio:
                 if not self.pending or self.upload_id != data["upload"] or len(self.pending) != data.get("count"):
                     raise ValueError("影像上傳未完成，請重試。")
                 uploads, self.pending, self.upload_id = self.pending, [], None
-            self.update(busy=True, message="準備中", error="", progress=0)
+            phase = "warming" if warm_only else "running"
+            self.update(busy=True, phase=phase, message="準備中", error="", progress=0)
             self.worker.submit(self.job, data, warm_only, uploads)
 
     def job(self, data, warm_only, uploads):
@@ -126,7 +128,7 @@ class Studio:
             self.warm(key)
             if warm_only:
                 return
-            self.update(message="讀取影像清單")
+            self.update(phase="running", message="讀取影像清單")
             inputs = uploads or local_inputs(data.get("path", ""), data.get("recursive") is True)
             token = secrets.token_hex(10)
             stage = self.root / token
@@ -137,16 +139,35 @@ class Studio:
                     raise InterruptedError()
                 self.update(message=f"檢測中　{i} / {n}　{source}", progress=(i-1)/n)
 
+            wall_start = time.perf_counter()
             rows = run_batch(self.engine, inputs, out, progress, profile=True,
-                             display_model=VERSIONS[key][1])
+                             display_model=VERSIONS[key][1], skip_errors=True)
+            wall_ms = round((time.perf_counter() - wall_start) * 1000, 2)
             if self.stopping.is_set():
                 return
+            ok_rows = [r for r in rows if r["status"] != "ERROR"]
+            err_count = len(rows) - len(ok_rows)
+            infer_ms = round(sum(r["total_ms"] for r in ok_rows), 2)
+            avg_ms = round(infer_ms / len(ok_rows), 2) if ok_rows else 0.0
+            fps = round(len(ok_rows) / (wall_ms / 1000), 2) if ok_rows and wall_ms > 0 else 0.0
+            infer_fps = round(len(ok_rows) / (infer_ms / 1000), 2) if ok_rows and infer_ms > 0 else 0.0
+            stats = dict(
+                total=len(rows),
+                succeeded=len(ok_rows),
+                failed=err_count,
+                wall_ms=wall_ms,
+                infer_ms=infer_ms,
+                avg_ms=avg_ms,
+                fps=fps,
+                infer_fps=infer_fps,
+            )
             self.update(message="整理結果", progress=1)
             shutil.make_archive(str(stage / "batch"), "zip", out)
+            notice = f"已略過 {err_count} 張異常或無法讀取的影像，其餘 {len(ok_rows)} 張已完成。" if err_count else ""
             with self.lock:
                 previous = self.batch
                 self.batch, stage = stage, None
-                self.update(batch=token, rows=rows)
+                self.update(batch=token, rows=rows, stats=stats, error=notice)
             if previous:
                 shutil.rmtree(previous, ignore_errors=True)
         except InterruptedError:
@@ -164,7 +185,7 @@ class Studio:
                 shutil.rmtree(stage, ignore_errors=True)
             for path, _ in uploads:
                 path.unlink(missing_ok=True)
-            self.update(busy=False, message="", progress=0)
+            self.update(busy=False, phase="idle", message="", progress=0)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -216,12 +237,15 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(state)
             with app.lock:
                 stage = app.batch
-                label = app.state["rows"][0]["model"] if stage else ""
+                label = next((r["model"] for r in app.state["rows"] if r.get("model")), "DinoYolo") if stage else ""
             if stage and endpoint == stage.name + "/batch.zip":
                 from urllib.parse import quote
                 return self.file(stage / "batch.zip", "application/zip", quote(f"DinoYolo-{label}.zip"))
             if stage and re.fullmatch(stage.name + r"/[0-9]{4,}/(input|overlay|heat)\.png", endpoint):
-                return self.file(stage / "results" / endpoint.split("/", 1)[1], "image/png")
+                target = stage / "results" / endpoint.split("/", 1)[1]
+                if target.is_file():
+                    return self.file(target, "image/png")
+                return self.reply({}, 404)
             return self.reply({}, 404)
 
         if self.headers.get("Origin") != "http://" + server.host or self.headers.get("X-Studio") != "1":
